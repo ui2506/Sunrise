@@ -45,8 +45,6 @@ internal class AntiWallHackModule : PluginModule
 
     protected override void OnReset() => DeathPositions.Clear();
 
-    static void OnLeft(PlayerLeftEventArgs ev) => DeathPositions.Remove(ev.Player);
-
     static void OnChangedRole(PlayerChangedRoleEventArgs ev)
     {
         if (ev.NewRole.RoleTypeId.IsAlive())
@@ -69,9 +67,7 @@ internal class AntiWallHackModule : PluginModule
         ListPool<Player>.Shared.Return(spectators);
     }
 
-    static void OnChangedSpectator(PlayerChangedSpectatorEventArgs ev)
-    {
-        if (Config.Instance.SpectatorAntiWallhack && ev.Player.Role == RoleTypeId.Spectator && ev.NewTarget != null && ev.NewTarget != ev.OldTarget)
-            DeathPositions.Remove(ev.Player);
-    }
+    static void OnLeft(PlayerLeftEventArgs ev) => DeathPositions.Remove(ev.Player);
+
+    static void OnChangedSpectator(PlayerChangedSpectatorEventArgs ev) => DeathPositions.Remove(ev.Player);
 }

@@ -14,18 +14,18 @@ namespace Sunrise.Features.AntiWallHack.PlayerAntiWallHack.ForcedVisibility;
 
 internal static class ForcedVisibilityHelper
 {
-    public static float GetForcedVisibility(Player player) => player.RoleBase switch
+    public static float GetForcedVisibility(Player player, IFpcRole role, Item? currentItem, Scp939FocusAbility? scp939Focus, EnvironmentalMimicry? scp939Mimicry) => role switch
     {
-        Scp939Role scp939 => Get939Visibility(scp939),
+        Scp939Role scp939 => Get939Visibility(scp939, scp939Focus, scp939Mimicry),
         Scp096Role scp096 => Get096Visibility(scp096),
         Scp106Role scp106 => Get106Visibility(scp106),
         Scp049Role or Scp173Role or ZombieRole => 100, // Those guys can be heard from more then 36m away
 
-        HumanRole humanRole => GetHumanVisibility(player, humanRole),
+        HumanRole humanRole => GetHumanVisibility(player, humanRole, currentItem),
         _ => 12,
     };
 
-    static float Get939Visibility(Scp939Role scp939)
+    static float Get939Visibility(Scp939Role scp939, Scp939FocusAbility? focus, EnvironmentalMimicry? mimicry)
     {
         // breathe - 15
         // breathe when lunging - 7
@@ -35,12 +35,12 @@ internal static class ForcedVisibilityHelper
         float result = GetMovementInfo(scp939, out bool isJumping) switch
         {
             MovementState.Sprinting => 100,
-            _ => (scp939.SubroutineModule.TryGetSubroutine(out Scp939FocusAbility focus) && focus.TargetState) ? 7f : 15f,
+            _ => focus is { TargetState: true } ? 7f : 15f,
         };
 
         if (isJumping)
             result = Mathf.Max(result, 30);
-        else if (scp939.SubroutineModule.TryGetSubroutine(out EnvironmentalMimicry mimicry) && !mimicry.Cooldown.IsReady)
+        else if (mimicry is { Cooldown.IsReady: false })
             result = Mathf.Max(result, 30);
 
         return result;
@@ -75,7 +75,7 @@ internal static class ForcedVisibilityHelper
         return result;
     }
 
-    static float GetHumanVisibility(Player player, HumanRole humanRole)
+    static float GetHumanVisibility(Player player, HumanRole humanRole, Item? currentItem)
     {
         float result = GetMovementInfo(humanRole, out bool isJumping) switch
         {
@@ -89,7 +89,7 @@ internal static class ForcedVisibilityHelper
         else if (isJumping)
             result = Mathf.Max(result, 8);
 
-        result = Mathf.Max(result, ItemVisibilityHelper.GetVisibilityRange(player.CurrentItem));
+        result = Mathf.Max(result, ItemVisibilityHelper.GetVisibilityRange(currentItem));
 
         return result;
     }

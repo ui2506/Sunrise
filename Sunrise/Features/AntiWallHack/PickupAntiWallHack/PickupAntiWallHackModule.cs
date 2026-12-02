@@ -4,6 +4,7 @@ using InventorySystem.Items.ThrowableProjectiles;
 using InventorySystem.Items.Usables.Scp244;
 using LabApi.Events.Arguments.PlayerEvents;
 using LabApi.Features.Wrappers;
+using MapGeneration;
 using Mirror;
 using PlayerRoles;
 using PlayerRoles.FirstPersonControl;
@@ -25,20 +26,39 @@ internal class PickupAntiWallHackModule : PluginModule
     const int UpdateGroups = 6;
     const int MaxRaysPerPlayer = 96;
 
+    readonly struct PickupEntry(ItemPickupBase item, NetworkIdentity identity, Vector3 position, Room? room, bool excluded)
+    {
+        public readonly ItemPickupBase Item = item;
+        public readonly NetworkIdentity Identity = identity;
+        public readonly Vector3 Position = position;
+        public readonly Room? Room = room;
+        public readonly bool Excluded = excluded;
+    }
+
     sealed class PlayerVisibility
     {
         // Only shown pickups are stored. A neighbour cannot reveal another neighbour.
         public readonly Dictionary<ItemPickupBase, (bool Direct, float NextCheck)> Visible = [];
         public int NextPickup;
+        public int Version;
+        public bool NeedsFullPrune = true;
+        public (Player? Target, int TargetVersion, int OwnVersion, int PickupVersion, bool ShowAll) LastSync = (null, -1, -1, -1, false);
     }
 
     static readonly Dictionary<Player, PlayerVisibility> Players = [];
     static readonly Dictionary<ItemPickupBase, PickupPoints> Points = [];
-    static readonly List<(Pickup Pickup, Vector3 Position, bool Spawned, bool Excluded)> Pickups = [];
+    static readonly Dictionary<ItemPickupBase, (Vector3 Position, Room? Room)> PickupRooms = [];
+    static readonly List<PickupEntry> Pickups = [];
+    static readonly List<ItemPickupBase> StaleVisible = [];
     static readonly List<Vector3> DirectPositions = [];
-    static readonly List<(Pickup Pickup, Vector3 Position, float NextCheck)> Candidates = [];
+    static readonly List<(PickupEntry Entry, bool WasKnown, float NextCheck)> Candidates = [];
+
     static int lastSlot = -1;
     static int group;
+    static int snapshotCycle = -1;
+    static bool snapshotDirty = true;
+    static int pickupSetVersion;
+    static int pickupSetHash;
 
     static bool KeepSeen;
 
@@ -77,12 +97,18 @@ internal class PickupAntiWallHackModule : PluginModule
     protected override void OnReset()
     {
         Points.Clear();
+        PickupRooms.Clear();
         Players.Clear();
         Pickups.Clear();
+        StaleVisible.Clear();
         Candidates.Clear();
         DirectPositions.Clear();
         lastSlot = -1;
         group = 0;
+        snapshotCycle = -1;
+        snapshotDirty = true;
+        pickupSetVersion = 0;
+        pickupSetHash = 0;
     }
 
     static void OnPickupDestroyed(ItemPickupBase pickup)
@@ -90,6 +116,8 @@ internal class PickupAntiWallHackModule : PluginModule
         using var measurement = DestroyBenchmark.Start();
 
         Points.Remove(pickup);
+        PickupRooms.Remove(pickup);
+        snapshotDirty = true;
 
         NetworkIdentity identity = pickup.netIdentity;
 
@@ -100,7 +128,10 @@ internal class PickupAntiWallHackModule : PluginModule
         }
 
         foreach (PlayerVisibility state in Players.Values)
-            state.Visible.Remove(pickup);
+        {
+            if (state.Visible.Remove(pickup))
+                state.Version++;
+        }
     }
 
     static void OnLeft(PlayerLeftEventArgs ev) => Players.Remove(ev.Player);
@@ -108,7 +139,16 @@ internal class PickupAntiWallHackModule : PluginModule
     static void OnChangedRole(PlayerChangedRoleEventArgs ev)
     {
         if (!KeepSeen)
+        {
             Players.Remove(ev.Player);
+            return;
+        }
+
+        if (Players.TryGetValue(ev.Player, out PlayerVisibility state))
+        {
+            state.NeedsFullPrune = true;
+            state.LastSync = (null, -1, -1, -1, false);
+        }
     }
 
     static void OnChangedSpectator(PlayerChangedSpectatorEventArgs ev)
@@ -116,14 +156,18 @@ internal class PickupAntiWallHackModule : PluginModule
         using var measurement = SpectatorBenchmark.Start();
 
         if (Config.Instance.SpectatorAntiWallhack && ev.NewTarget != ev.OldTarget && ev.Player.IsReady)
-            SyncObserver(ev.Player, ev.NewTarget);
+        {
+            EnsurePickupsFresh(snapshotCycle >= 0 ? snapshotCycle : 0);
+            SyncObserver(ev.Player, ev.NewTarget, force: true);
+        }
     }
 
     static void OnUpdate()
     {
         using var measurement = UpdateBenchmark.Start();
 
-        int slot = Mathf.FloorToInt(Time.time * (UpdateGroups / HiddenCheckInterval));
+        float now = Time.time;
+        int slot = Mathf.FloorToInt(now * (UpdateGroups / HiddenCheckInterval));
 
         if (slot == lastSlot)
             return;
@@ -131,12 +175,19 @@ internal class PickupAntiWallHackModule : PluginModule
         lastSlot = slot;
         group = (group + 1) % UpdateGroups;
 
-        bool havePositions = false;
+        int cycle = slot / UpdateGroups;
+        bool ensured = false;
 
         foreach (Player player in Player.List)
         {
             if (player.PlayerId % UpdateGroups != group || !player.IsPlayer || !player.IsReady)
                 continue;
+
+            if (!ensured)
+            {
+                EnsurePickupsFresh(cycle);
+                ensured = true;
+            }
 
             if (player.Role == RoleTypeId.Spectator || (player.RoleBase is not IFpcRole && player.RoleBase is not Scp079Role))
             {
@@ -144,20 +195,66 @@ internal class PickupAntiWallHackModule : PluginModule
                 continue;
             }
 
-            if (!havePositions)
-            {
-                Pickups.Clear();
-                foreach (Pickup pickup in Pickup.List)
-                {
-                    bool spawned = pickup.IsSpawned;
-                    Pickups.Add((pickup, spawned ? pickup.Base.Position : default, spawned, spawned && IsExcluded(pickup.Base)));
-                }
-
-                havePositions = true;
-            }
-
-            UpdatePlayer(player);
+            UpdatePlayer(player, now);
         }
+    }
+
+    static void EnsurePickupsFresh(int cycle)
+    {
+        if (!snapshotDirty && snapshotCycle == cycle)
+            return;
+
+        snapshotDirty = false;
+        snapshotCycle = cycle;
+        Pickups.Clear();
+
+        int hash = 0;
+
+        foreach (Pickup pickup in Pickup.List)
+        {
+            if (!pickup.IsSpawned)
+                continue;
+
+            ItemPickupBase item = pickup.Base;
+
+            NetworkIdentity identity = pickup.NetworkIdentity;
+
+            Vector3 position = item.Position;
+
+            bool excluded = IsExcluded(item);
+
+            Room? room = excluded ? 
+                null 
+                : GetPickupRoom(item, position);
+
+            Pickups.Add(new PickupEntry(item, identity, position, room, excluded));
+
+            unchecked
+            {
+                hash = (hash * 31) ^ (int)identity.netId ^ (excluded ? 0x55555555 : 0);
+            }
+        }
+
+        unchecked
+        {
+            hash = (hash * 31) ^ Pickups.Count;
+        }
+
+        if (hash != pickupSetHash)
+        {
+            pickupSetHash = hash;
+            pickupSetVersion++;
+        }
+    }
+
+    static Room? GetPickupRoom(ItemPickupBase item, Vector3 position)
+    {
+        if (PickupRooms.TryGetValue(item, out var cached) && cached.Position == position)
+            return cached.Room;
+
+        Room? room = Room.GetRoomAtPosition(position);
+        PickupRooms[item] = (position, room);
+        return room;
     }
 
     static PlayerVisibility GetState(Player player)
@@ -168,67 +265,72 @@ internal class PickupAntiWallHackModule : PluginModule
         return state;
     }
 
-    static Vector3 GetCamera(Player player) => player.RoleBase is Scp079Role scp079 ? scp079.CameraPosition : player.Camera.position;
-
-    static void UpdatePlayer(Player player)
+    static void UpdatePlayer(Player player, float now)
     {
         PlayerVisibility state = GetState(player);
-
         NetworkConnectionToClient connection = player.ConnectionToClient;
 
-        Vector3 camera = GetCamera(player);
+        Vector3 camera = player.RoleBase is Scp079Role scp079 ? scp079.CameraPosition : player.Camera.position;
 
         Room? observerRoom = VisibilityData.GetRoom(camera);
 
         VisibilityData? visibleRooms = null;
 
-        float range = VisibilityData.GetRangeSquared(camera);
-        float now = Time.time;
+        float range = observerRoom?.Zone == FacilityZone.Surface ? 50f * 50f : 30f * 30f;
 
         int raysLeft = MaxRaysPerPlayer;
-        int start = state.NextPickup;
 
         bool keepSeen = KeepSeen;
+        bool fullPrune = state.NeedsFullPrune;
+
+        state.NeedsFullPrune = false;
 
         DirectPositions.Clear();
         Candidates.Clear();
 
-        for (int offset = 0; offset < Pickups.Count; offset++)
+        PruneVisible(state, connection, camera, range, keepSeen);
+
+        int count = Pickups.Count;
+        int start = count > 0 ? state.NextPickup % count : 0;
+
+        for (int offset = 0; offset < count; offset++)
         {
-            int index = (start + offset) % Pickups.Count;
-            var (pickup, position, spawned, excluded) = Pickups[index];
+            int index = (start + offset) % count;
+            PickupEntry entry = Pickups[index];
 
-            ItemPickupBase item = pickup.Base;
-            NetworkIdentity identity = pickup.NetworkIdentity;
-
-            if (!spawned || excluded)
+            if (entry.Excluded)
             {
-                if (!keepSeen)
-                    state.Visible.Remove(item);
+                if (!keepSeen && state.Visible.Remove(entry.Item))
+                    state.Version++;
 
-                if (spawned)
-                    SetObserver(identity, connection, CanObserve(identity, connection));
+                SetObserver(entry.Identity, connection, CanObserve(entry.Identity, connection));
+                continue;
+            }
+
+            float distance = (camera - entry.Position).sqrMagnitude;
+
+            if (distance > range)
+            {
+                if (fullPrune && (!keepSeen || !state.Visible.ContainsKey(entry.Item)))
+                    SetObserver(entry.Identity, connection, false);
 
                 continue;
             }
 
-            bool known = state.Visible.TryGetValue(item, out var sight);
-            float distance = (camera - position).sqrMagnitude;
+            bool known = state.Visible.TryGetValue(entry.Item, out var sight);
 
             if (keepSeen && known)
-            {
-                bool allowed = CanObserve(identity, connection);
-                SetObserver(identity, connection, allowed);
-                if (allowed && distance <= NearDistanceSquared)
-                    DirectPositions.Add(position);
-
                 continue;
-            }
 
-            if (distance > range || !CanObserve(identity, connection))
+            if (!CanObserve(entry.Identity, connection))
             {
-                state.Visible.Remove(item);
-                SetObserver(identity, connection, false);
+                if (known)
+                {
+                    state.Visible.Remove(entry.Item);
+                    state.Version++;
+                }
+
+                SetObserver(entry.Identity, connection, false);
                 continue;
             }
 
@@ -238,31 +340,33 @@ internal class PickupAntiWallHackModule : PluginModule
             }
             else if (now >= sight.NextCheck && raysLeft >= PickupPoints.PointCount)
             {
-                sight = (HasLineOfSight(item, position), now + VisibleCheckInterval);
+                sight = (HasLineOfSight(entry.Item, entry.Room), now + VisibleCheckInterval);
                 // When the ray budget runs out, resume at the next pickup on the next turn.
                 state.NextPickup = index + 1;
             }
 
             if (sight.Direct)
             {
-                state.Visible[item] = sight;
-                if (sight.NextCheck > now)
-                    DirectPositions.Add(position);
+                if (!known)
+                    state.Version++;
 
-                SetObserver(identity, connection, true);
+                state.Visible[entry.Item] = sight;
+
+                if (sight.NextCheck > now)
+                    DirectPositions.Add(entry.Position);
+
+                SetObserver(entry.Identity, connection, true);
             }
             else
             {
-                Candidates.Add((pickup, position, known ? sight.NextCheck : now + VisibleCheckInterval));
+                Candidates.Add((entry, known, known ? sight.NextCheck : now + VisibleCheckInterval));
             }
         }
 
-        ShowNeighbours(state, connection);
+        ShowNeighbours(state, connection, fullPrune);
 
-        bool HasLineOfSight(ItemPickupBase item, Vector3 position)
+        bool HasLineOfSight(ItemPickupBase item, Room? pickupRoom)
         {
-            Room? pickupRoom = VisibilityData.GetRoom(position);
-
             if (observerRoom != null)
             {
                 visibleRooms ??= VisibilityData.Get(observerRoom);
@@ -278,26 +382,89 @@ internal class PickupAntiWallHackModule : PluginModule
         }
     }
 
-    static void ShowNeighbours(PlayerVisibility state, NetworkConnectionToClient connection)
+    static void PruneVisible(PlayerVisibility state, NetworkConnectionToClient connection, Vector3 camera, float range, bool keepSeen)
     {
-        foreach (var (pickup, position, nextCheck) in Candidates)
+        if (state.Visible.Count == 0)
+            return;
+
+        StaleVisible.Clear();
+
+        foreach (ItemPickupBase item in state.Visible.Keys)
         {
-            bool show = HasVisibleNeighbour(position);
+            if (!item || !item.netIdentity || !item.netIdentity.isServer)
+            {
+                StaleVisible.Add(item!);
+                continue;
+            }
+
+            if (IsExcluded(item))
+                continue;
+
+            NetworkIdentity identity = item.netIdentity;
+
+            Vector3 position = item.Position;
+
+            float distance = (camera - position).sqrMagnitude;
+
+            if (keepSeen)
+            {
+                bool allowed = CanObserve(identity, connection);
+
+                SetObserver(identity, connection, allowed);
+
+                if (allowed && distance <= NearDistanceSquared)
+                    DirectPositions.Add(position);
+
+                continue;
+            }
+
+            if (distance > range || !CanObserve(identity, connection))
+            {
+                StaleVisible.Add(item);
+                SetObserver(identity, connection, false);
+            }
+        }
+
+        if (StaleVisible.Count == 0)
+            return;
+
+        for (int i = 0; i < StaleVisible.Count; i++)
+            state.Visible.Remove(StaleVisible[i]);
+
+        state.Version++;
+    }
+
+    static void ShowNeighbours(PlayerVisibility state, NetworkConnectionToClient connection, bool fullPrune)
+    {
+        for (int i = 0; i < Candidates.Count; i++)
+        {
+            var (entry, wasKnown, nextCheck) = Candidates[i];
+
+            bool show = HasVisibleNeighbour(entry.Position);
 
             if (show)
-                state.Visible[pickup.Base] = (false, nextCheck);
-            else
-                state.Visible.Remove(pickup.Base);
+            {
+                state.Visible[entry.Item] = (false, nextCheck);
 
-            SetObserver(pickup.NetworkIdentity, connection, show);
+                if (!wasKnown)
+                    state.Version++;
+            }
+            else if (wasKnown)
+            {
+                state.Visible.Remove(entry.Item);
+                state.Version++;
+            }
+
+            if (show || wasKnown || fullPrune)
+                SetObserver(entry.Identity, connection, show);
         }
     }
 
     static bool HasVisibleNeighbour(Vector3 position)
     {
-        foreach (Vector3 source in DirectPositions)
+        for (int i = 0; i < DirectPositions.Count; i++)
         {
-            if ((source - position).sqrMagnitude <= NearDistanceSquared)
+            if ((DirectPositions[i] - position).sqrMagnitude <= NearDistanceSquared)
                 return true;
         }
 
@@ -324,28 +491,29 @@ internal class PickupAntiWallHackModule : PluginModule
         }
     }
 
-    static void SyncObserver(Player player, Player? target)
+    static void SyncObserver(Player player, Player? target, bool force = false)
     {
-        Players.TryGetValue(player, out PlayerVisibility own);
-
-        PlayerVisibility? followed = null;
-
-        if (target != null)
-            Players.TryGetValue(target, out followed);
+        PlayerVisibility own = GetState(player);
+        PlayerVisibility? followed = target != null && Players.TryGetValue(target, out var state) ? state : null;
 
         bool showAll = player.Role == RoleTypeId.Overwatch || (player.Role == RoleTypeId.Spectator && !Config.Instance.SpectatorAntiWallhack);
 
+        var syncKey = (target, followed?.Version ?? -1, KeepSeen ? own.Version : -1, pickupSetVersion, showAll);
+
+        if (!force && NetworkServer.aoi == null && own.LastSync == syncKey)
+            return;
+
+        own.LastSync = syncKey;
+
         NetworkConnectionToClient connection = player.ConnectionToClient;
 
-        foreach (Pickup pickup in Pickup.List)
+        for (int i = 0; i < Pickups.Count; i++)
         {
-            if (!pickup.IsSpawned)
-                continue;
+            PickupEntry entry = Pickups[i];
 
-            bool show = showAll || IsExcluded(pickup.Base) || followed?.Visible.ContainsKey(pickup.Base) == true
-                || (KeepSeen && own?.Visible.ContainsKey(pickup.Base) == true);
+            bool show = showAll || entry.Excluded || followed?.Visible.ContainsKey(entry.Item) == true || (KeepSeen && own.Visible.ContainsKey(entry.Item));
 
-            SetObserver(pickup.NetworkIdentity, connection, show && CanObserve(pickup.NetworkIdentity, connection));
+            SetObserver(entry.Identity, connection, show && CanObserve(entry.Identity, connection));
         }
     }
 
@@ -356,15 +524,15 @@ internal class PickupAntiWallHackModule : PluginModule
         if (connection is LocalConnectionToClient || !identity.TryGetComponent(out ItemPickupBase pickup) || IsExcluded(pickup))
             return true;
 
-        if (connection.identity == null || !ReferenceHub.TryGetHubNetID(connection.identity.netId, out ReferenceHub hub))
+        if (connection.identity == null || !Player.TryGet(connection.identity.netId, out Player player))
             return false;
-
-        Player player = Player.Get(hub);
 
         bool known = Players.TryGetValue(player, out var state) && state.Visible.ContainsKey(pickup);
 
         if (KeepSeen && known)
             return true;
+
+        bool nearLiving = false;
 
         if (player.Role == RoleTypeId.Spectator && Config.Instance.SpectatorAntiWallhack)
         {
@@ -376,15 +544,22 @@ internal class PickupAntiWallHackModule : PluginModule
             if (player.RoleBase is not IFpcRole && player.RoleBase is not Scp079Role)
                 return false;
 
-            Vector3 camera = GetCamera(player);
+            Vector3 camera = player.RoleBase is Scp079Role scp079 ? scp079.CameraPosition : player.Camera.position;
+
             float distance = (camera - pickup.Position).sqrMagnitude;
 
             if (distance > NearDistanceSquared && !(known && VisibilityData.InRange(camera, distance)))
                 return false;
+
+            nearLiving = distance <= NearDistanceSquared;
         }
 
-        if (KeepSeen)
-            GetState(player).Visible[pickup] = default;
+        if ((KeepSeen || nearLiving) && !known)
+        {
+            PlayerVisibility playerState = state ?? GetState(player);
+            playerState.Visible[pickup] = nearLiving ? (true, Time.time + VisibleCheckInterval) : default;
+            playerState.Version++;
+        }
 
         return true;
     }

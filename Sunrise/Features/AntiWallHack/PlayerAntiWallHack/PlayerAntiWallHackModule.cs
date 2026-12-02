@@ -7,19 +7,41 @@ using PlayerRoles.FirstPersonControl;
 using PlayerRoles.FirstPersonControl.NetworkMessages;
 using PlayerRoles.PlayableScps.Scp049;
 using PlayerRoles.PlayableScps.Scp096;
+using PlayerRoles.PlayableScps.Scp939;
+using PlayerRoles.PlayableScps.Scp939.Mimicry;
 using Sunrise.API.Visibility;
 using Sunrise.Features.AntiWallHack.PlayerAntiWallHack.ForcedVisibility;
+using System;
 
 namespace Sunrise.Features.AntiWallHack.PlayerAntiWallHack;
 
 internal class PlayerAntiWallHackModule : PluginModule
 {
-    // After player lands their visibility should stay on for some time
-    internal static readonly Dictionary<Player, float> BypassedPlayers = [];
+    sealed class PlayerState
+    {
+        public IFpcRole? Role;
+        public Scp049SenseAbility? Scp049Sense;
+        public Scp096Role? Scp096;
+        public Scp096TargetsTracker? Scp096Tracker;
+        public Scp939FocusAbility? Scp939Focus;
+        public EnvironmentalMimicry? Scp939Mimicry;
 
-    static readonly Dictionary<Player, List<Player>> VisiblePlayers = [];
-    static readonly Dictionary<Player, float> VisibilityRanges = [];
-    static int rangeFrame = -1;
+        public int Frame = -1;
+        public Vector3 Position;
+        public float BypassUntil;
+
+        public int ForcedRangeFrame = -1;
+        public float ForcedRangeSqr;
+
+        public int RoomFrame = -1;
+        public Room? Room;
+        public VisibilityData? Visibility;
+    }
+
+    static PlayerState?[] _statesById = new PlayerState?[128];
+    static readonly Dictionary<Player, HashSet<Player>> VisiblePlayers = [];
+    static int _cachedFrame;
+    static float _cachedTime;
 
     static readonly AutoBenchmark SpectatorBenchmark = new("PlayerAntiWallHackModule.OnValidatedVisibility (spectator)");
     static readonly AutoBenchmark PlayerBenchmark = new("PlayerAntiWallHackModule.IsPlayerVisible (before raycast)");
@@ -34,9 +56,10 @@ internal class PlayerAntiWallHackModule : PluginModule
 
         SunrisePlugin.Harmony.CreateClassProcessor(typeof(PlayerLandingPatch)).Patch();
 
+        StaticUnityMethods.OnUpdate += OnUpdate;
+
         Handlers.PlayerEvents.ValidatedVisibility += OnValidatedVisibility;
         Handlers.PlayerEvents.ShootingWeapon += OnShootingWeapon;
-        Handlers.PlayerEvents.Left += OnPlayerLeft;
         Handlers.PlayerEvents.ChangedRole += OnChangedRole;
 
         if (Config.Instance.SpectatorAntiWallhack)
@@ -47,9 +70,10 @@ internal class PlayerAntiWallHackModule : PluginModule
 
     protected override void OnDisabled()
     {
+        StaticUnityMethods.OnUpdate -= OnUpdate;
+
         Handlers.PlayerEvents.ValidatedVisibility -= OnValidatedVisibility;
         Handlers.PlayerEvents.ShootingWeapon -= OnShootingWeapon;
-        Handlers.PlayerEvents.Left -= OnPlayerLeft;
         Handlers.PlayerEvents.ChangedRole -= OnChangedRole;
         Handlers.PlayerEvents.ChangedSpectator -= OnChangedSpectator;
 
@@ -58,35 +82,53 @@ internal class PlayerAntiWallHackModule : PluginModule
 
     protected override void OnReset()
     {
-        BypassedPlayers.Clear();
+        Array.Clear(_statesById, 0, _statesById.Length);
         VisiblePlayers.Clear();
-        VisibilityRanges.Clear();
         RaycastVisibilityCache.Clear();
+        _cachedFrame = 0;
+        _cachedTime = Time.time;
     }
 
-    static void OnShootingWeapon(PlayerShootingWeaponEventArgs ev) => BypassedPlayers[ev.Player] = Time.time + 1f;
-
-    static void OnPlayerLeft(PlayerLeftEventArgs ev)
+    static void OnUpdate()
     {
-        BypassedPlayers.Remove(ev.Player);
-        RemoveVisibility(ev.Player);
-        RaycastVisibilityCache.Remove(ev.Player.PlayerId);
+        _cachedFrame++;
+        _cachedTime = Time.time;
     }
+
+    static PlayerState GetOrCreateState(int playerId)
+    {
+        if (playerId >= _statesById.Length)
+        {
+            if (playerId < 0)
+                return new();
+
+            int newSize = _statesById.Length;
+
+            while (newSize <= playerId)
+                newSize *= 2;
+
+            Array.Resize(ref _statesById, newSize);
+        }
+
+        return _statesById[playerId] ??= new();
+    }
+
+    // After shooting or landing, keep visibility on briefly so sound/visual cues stay in sync.
+    internal static void SetBypass(Player player, float duration)
+    {
+        PlayerState state = GetOrCreateState(player.PlayerId);
+        state.BypassUntil = Mathf.Max(state.BypassUntil, Time.time + duration);
+    }
+
+    static void OnShootingWeapon(PlayerShootingWeaponEventArgs ev) => SetBypass(ev.Player, 1f);
 
     static void OnChangedRole(PlayerChangedRoleEventArgs ev)
     {
-        BypassedPlayers.Remove(ev.Player);
         RemoveVisibility(ev.Player);
         RaycastVisibilityCache.Remove(ev.Player.PlayerId);
     }
 
-    static void OnChangedSpectator(PlayerChangedSpectatorEventArgs ev)
-    {
-        if (!Config.Instance.SpectatorAntiWallhack || ev.Player.Role != RoleTypeId.Spectator || ev.NewTarget == ev.OldTarget)
-            return;
-
-        ev.Player.Connection.Send(new FpcPositionMessage(ev.Player.ReferenceHub));
-    }
+    static void OnChangedSpectator(PlayerChangedSpectatorEventArgs ev) => ev.Player.Connection.Send(new FpcPositionMessage(ev.NewTarget.ReferenceHub));
 
     static void OnValidatedVisibility(PlayerValidatedVisibilityEventArgs ev)
     {
@@ -110,29 +152,33 @@ internal class PlayerAntiWallHackModule : PluginModule
 
             Player? observer = ev.Player.CurrentlySpectating;
 
-            if (observer == null || (observer != ev.Target && (!VisiblePlayers.TryGetValue(observer, out List<Player> visiblePlayers) || !visiblePlayers.Contains(ev.Target))))
+            if (observer == null || (observer != ev.Target && (!VisiblePlayers.TryGetValue(observer, out HashSet<Player> visiblePlayers) || !visiblePlayers.Contains(ev.Target))))
                 ev.IsVisible = false;
 
             return;
         }
 
-        if (ev.IsVisible && ev.Player.RoleBase is IFpcRole observerRole && ev.Target.RoleBase is IFpcRole)
-            ev.IsVisible = IsPlayerVisible(ev.Player, ev.Target, observerRole);
+        if (ev.IsVisible && ev.Player.RoleBase is IFpcRole observerRole && ev.Target.RoleBase is IFpcRole targetRole)
+            ev.IsVisible = IsPlayerVisible(ev.Player, ev.Target, observerRole, targetRole);
 
         SaveVisibility(ev.Player, ev.Target, ev.IsVisible);
     }
 
-    static bool IsPlayerVisible(Player observer, Player target, IFpcRole observerRole)
+    static bool IsPlayerVisible(Player observer, Player target, IFpcRole observerRole, IFpcRole targetRole)
     {
         Room? observerRoom;
         Room? targetRoom;
+        float now;
 
         using (PlayerBenchmark.Start())
         {
-            Vector3 observerPosition = observerRole.FpcModule.Position;
-            Vector3 targetPosition = target.Position;
+            int frame = _cachedFrame;
+            now = _cachedTime;
 
-            float sqrDistance = (observerPosition - targetPosition).sqrMagnitude;
+            PlayerState observerState = GetFrameState(observer.PlayerId, observerRole, frame);
+            PlayerState targetState = GetFrameState(target.PlayerId, targetRole, frame);
+
+            float sqrDistance = (observerState.Position - targetState.Position).sqrMagnitude;
 
             if (sqrDistance <= 2f * 2f)
                 return true;
@@ -140,25 +186,91 @@ internal class PlayerAntiWallHackModule : PluginModule
             if (sqrDistance > 100f * 100f)
                 return false;
 
-            if (BypassedPlayers.TryGetValue(target, out float until) && until > Time.time)
+            if (targetState.BypassUntil > now)
                 return true;
 
-            if (IsExceptionalObserver(observer, target))
+            if (IsExceptionalObserver(observerState, target))
                 return true;
 
-            float forcedVisibility = GetVisibilityRange(target);
-
-            if (sqrDistance < forcedVisibility * forcedVisibility)
+            if (sqrDistance < GetForcedRangeSqr(target, targetRole, targetState, frame))
                 return true;
 
-            observerRoom = VisibilityData.GetRoom(observerPosition);
-            targetRoom = VisibilityData.GetRoom(targetPosition);
+            observerRoom = GetRoom(observerState, frame);
+            targetRoom = GetRoom(targetState, frame);
 
-            if (observerRoom != null && !target.IsDestroyed && !VisibilityData.Get(observerRoom).IsVisible(targetRoom))
-                return false;
+            if (observerRoom != null && observerRoom != targetRoom)
+            {
+                VisibilityData visibility = Config.Instance.DebugPrimitives
+                    ? VisibilityData.Get(observerRoom)
+                    : (observerState.Visibility ??= VisibilityData.Get(observerRoom));
+
+                if (!visibility.IsVisible(targetRoom))
+                    return false;
+            }
         }
 
-        return !Config.Instance.RaycastAntiWallhack || RaycastVisibilityChecker.IsVisible(observer, target, observerRoom, targetRoom);
+        return !Config.Instance.RaycastAntiWallhack || RaycastVisibilityChecker.IsVisible(observer, target, observerRoom, targetRoom, now);
+    }
+
+    static PlayerState GetFrameState(int playerId, IFpcRole role, int frame)
+    {
+        PlayerState state = GetOrCreateState(playerId);
+
+        if (state.Role != role)
+        {
+            state.Role = role;
+            state.Scp049Sense = null;
+            state.Scp096 = null;
+            state.Scp096Tracker = null;
+            state.Scp939Focus = null;
+            state.Scp939Mimicry = null;
+            state.ForcedRangeFrame = -1;
+            state.RoomFrame = -1;
+            state.Room = null;
+            state.Visibility = null;
+
+            switch (role)
+            {
+                case Scp049Role scp049:
+                    scp049.SubroutineModule.TryGetSubroutine(out state.Scp049Sense);
+                    break;
+
+                case Scp096Role scp096:
+                    state.Scp096 = scp096;
+                    scp096.SubroutineModule.TryGetSubroutine(out state.Scp096Tracker);
+                    break;
+
+                case Scp939Role scp939:
+                    scp939.SubroutineModule.TryGetSubroutine(out state.Scp939Focus);
+                    scp939.SubroutineModule.TryGetSubroutine(out state.Scp939Mimicry);
+                    break;
+            }
+        }
+
+        if (state.Frame != frame)
+        {
+            state.Frame = frame;
+            state.Position = role.FpcModule.Position;
+        }
+
+        return state;
+    }
+
+    static Room? GetRoom(PlayerState state, int frame)
+    {
+        if (state.RoomFrame != frame)
+        {
+            state.RoomFrame = frame;
+            Room? room = VisibilityData.GetRoom(state.Position);
+
+            if (room != state.Room)
+            {
+                state.Room = room;
+                state.Visibility = null;
+            }
+        }
+
+        return state.Room;
     }
 
     static void SaveVisibility(Player observer, Player target, bool visible)
@@ -166,7 +278,7 @@ internal class PlayerAntiWallHackModule : PluginModule
         if (!Config.Instance.SpectatorAntiWallhack)
             return;
 
-        if (!VisiblePlayers.TryGetValue(observer, out List<Player> visiblePlayers))
+        if (!VisiblePlayers.TryGetValue(observer, out HashSet<Player> visiblePlayers))
         {
             if (!visible)
                 return;
@@ -174,55 +286,50 @@ internal class PlayerAntiWallHackModule : PluginModule
             VisiblePlayers[observer] = visiblePlayers = [];
         }
 
-        if (!visible)
-            visiblePlayers.Remove(target);
-        else if (!visiblePlayers.Contains(target))
+        if (visible)
             visiblePlayers.Add(target);
+        else
+            visiblePlayers.Remove(target);
     }
 
     static void RemoveVisibility(Player player)
     {
-        BypassedPlayers.Remove(player);
-        VisibilityRanges.Remove(player);
+        int id = player.PlayerId;
+
+        if (id < _statesById.Length)
+            _statesById[id] = null;
+
         VisiblePlayers.Remove(player);
 
-        foreach (List<Player> visiblePlayers in VisiblePlayers.Values)
+        foreach (HashSet<Player> visiblePlayers in VisiblePlayers.Values)
             visiblePlayers.Remove(player);
     }
 
-    static float GetVisibilityRange(Player target)
+    static float GetForcedRangeSqr(Player target, IFpcRole role, PlayerState state, int frame)
     {
-        int frame = Time.frameCount;
+        if (state.ForcedRangeFrame == frame)
+            return state.ForcedRangeSqr;
 
-        if (rangeFrame != frame)
-        {
-            VisibilityRanges.Clear();
-            rangeFrame = frame;
-        }
-
-        if (VisibilityRanges.TryGetValue(target, out float range))
-            return range;
+        state.ForcedRangeFrame = frame;
 
         Item? item = target.CurrentItem;
         // Night vision scopes do not count as emitting light.
         bool emitsLight = item is FirearmItem firearm ? firearm.FlashlightEnabled : item?.Base is ILightEmittingItem { IsEmittingLight: true };
-        range = emitsLight ? float.PositiveInfinity : ForcedVisibilityHelper.GetForcedVisibility(target);
-        VisibilityRanges[target] = range;
+        float range = emitsLight
+            ? float.PositiveInfinity
+            : ForcedVisibilityHelper.GetForcedVisibility(target, role, item, state.Scp939Focus, state.Scp939Mimicry);
+        state.ForcedRangeSqr = range * range;
 
-        return range;
+        return state.ForcedRangeSqr;
     }
 
-    static bool IsExceptionalObserver(Player observer, Player target)
+    static bool IsExceptionalObserver(PlayerState observerState, Player target)
     {
-        if (observer.RoleBase is Scp049Role scp049 && scp049.SubroutineModule.TryGetSubroutine(out Scp049SenseAbility sense)
-            && sense.HasTarget && sense.Target == target.ReferenceHub)
+        if (observerState.Scp049Sense is { HasTarget: true } sense && sense.Target == target.ReferenceHub)
             return true;
 
-        if (observer.RoleBase is Scp096Role scp096 && scp096.StateController.RageState == Scp096RageState.Enraged 
-            && scp096.SubroutineModule.TryGetSubroutine(out Scp096TargetsTracker targetSub) && targetSub.Targets.Contains(target.ReferenceHub))
-            return true;
-
-        return false;
+        return observerState.Scp096 is { StateController.RageState: Scp096RageState.Enraged }
+            && observerState.Scp096Tracker?.Targets.Contains(target.ReferenceHub) == true;
     }
 }
 
@@ -233,6 +340,6 @@ internal static class PlayerLandingPatch
     static void Prefix(FirstPersonMovementModule __instance, bool value)
     {
         if (value && !__instance._syncGrounded && Player.Get(__instance.Hub) is Player player)
-            PlayerAntiWallHackModule.BypassedPlayers[player] = Time.time + 0.5f;
+            PlayerAntiWallHackModule.SetBypass(player, 0.5f);
     }
 }

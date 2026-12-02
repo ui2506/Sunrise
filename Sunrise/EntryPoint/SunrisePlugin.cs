@@ -18,6 +18,7 @@ public sealed class SunrisePlugin : Plugin<Config>
     public override void Enable()
     {
         PluginModule.EnableAll(Version);
+        Handlers.ServerEvents.RoundRestarted += AutoBenchmark.OnRoundRestarted;
 
         ServerListNamePatch.Tag = $" <color=#00000000><size=1>Sunrise {Version}</size></color>";
         Harmony.CreateClassProcessor(typeof(ServerListNamePatch)).Patch();
@@ -25,6 +26,9 @@ public sealed class SunrisePlugin : Plugin<Config>
 
     public override void Disable()
     {
+        Handlers.ServerEvents.RoundRestarted -= AutoBenchmark.OnRoundRestarted;
+        AutoBenchmark.ResetAll();
+
         PluginModule.DisableAll();
 
         Harmony.UnpatchAll(Harmony.Id);
