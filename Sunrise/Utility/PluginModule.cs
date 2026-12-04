@@ -40,6 +40,9 @@ public abstract class PluginModule
 
     public bool IsEnabled { get; private set; }
 
+    public abstract string Name { get; }
+    public virtual bool ShowName { get; } = true;
+
     public static void EnableAll(Version version)
     {
         foreach (PluginModule module in Modules)
@@ -69,10 +72,14 @@ public abstract class PluginModule
             if (!module.IsEnabled)
                 continue;
 
-            builder.AppendLine(module.GetType().Name);
+            if (module.ShowName)
+                builder.AppendLine(module.Name);
 
             foreach (PluginModule submodule in module.SubModules)
-                builder.AppendLine(submodule.GetType().Name);
+            {
+                if (submodule.ShowName)
+                    builder.AppendLine(submodule.Name);
+            }
         }
 
         ev.Player.SendConsoleMessage(builder.ToString());

@@ -10,6 +10,8 @@ namespace Sunrise.Features.DoorInteractionValidation;
 
 internal class AntiDoorManipulatorModule : PluginModule
 {
+    public override string Name { get; } = "AntiDoorManipulator, AntiLockerManipulator, AntiElevatorManipulator";
+
     static readonly AutoBenchmark DoorBenchmark = new("AntiDoorManipulatorModule.OnInteractingDoor");
     static readonly AutoBenchmark LockerBenchmark = new("AntiDoorManipulatorModule.OnInteractingLocker");
     static readonly AutoBenchmark ElevatorBenchmark = new("AntiDoorManipulatorModule.OnInteractingElevator");

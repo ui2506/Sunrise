@@ -10,6 +10,9 @@ namespace Sunrise.Features.AntiWallHack;
 
 internal class AntiWallHackModule : PluginModule
 {
+    public override string Name { get; } = "AntiWallHack";
+    public override bool ShowName { get; } = false;
+
     static readonly Dictionary<Player, Vector3> DeathPositions = [];
 
     protected override List<PluginModule> SubModules { get; } =

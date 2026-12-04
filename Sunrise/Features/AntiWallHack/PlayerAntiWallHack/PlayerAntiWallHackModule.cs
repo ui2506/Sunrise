@@ -17,6 +17,8 @@ namespace Sunrise.Features.AntiWallHack.PlayerAntiWallHack;
 
 internal class PlayerAntiWallHackModule : PluginModule
 {
+    public override string Name { get; } = "PlayerAntiWallHack";
+
     sealed class PlayerState
     {
         public IFpcRole? Role;
@@ -128,7 +130,17 @@ internal class PlayerAntiWallHackModule : PluginModule
         RaycastVisibilityCache.Remove(ev.Player.PlayerId);
     }
 
-    static void OnChangedSpectator(PlayerChangedSpectatorEventArgs ev) => ev.Player.Connection.Send(new FpcPositionMessage(ev.NewTarget.ReferenceHub));
+    static void OnChangedSpectator(PlayerChangedSpectatorEventArgs ev)
+    {
+        try {
+            if (ev.NewTarget != null)
+                ev.Player.Connection.Send(new FpcPositionMessage(ev.NewTarget.ReferenceHub));
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"NewTarget is null: {ev.NewTarget == null}, OldTarget is null: {ev.OldTarget == null}, Player is null: {ev.Player == null}, Exception: {ex}");
+        }
+    }
 
     static void OnValidatedVisibility(PlayerValidatedVisibilityEventArgs ev)
     {

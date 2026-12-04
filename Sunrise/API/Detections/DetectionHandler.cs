@@ -10,6 +10,9 @@ namespace Sunrise.API.Detections;
 
 internal class DetectionHandler : PluginModule
 {
+    public override string Name { get; } = "DetectionHandler";
+    public override bool ShowName { get; } = false;
+
     static readonly Dictionary<Player, List<float>> ReportCount = [];
     static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(10) };
 

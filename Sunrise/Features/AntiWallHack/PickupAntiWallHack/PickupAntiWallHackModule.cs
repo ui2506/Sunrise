@@ -15,6 +15,8 @@ namespace Sunrise.Features.AntiWallHack.PickupAntiWallHack;
 
 internal class PickupAntiWallHackModule : PluginModule
 {
+    public override string Name { get; } = "PickupAntiWallHack";
+
     static readonly AutoBenchmark DestroyBenchmark = new("PickupAntiWallHackModule.OnPickupDestroyed");
     static readonly AutoBenchmark SpectatorBenchmark = new("PickupAntiWallHackModule.OnChangedSpectator");
     static readonly AutoBenchmark UpdateBenchmark = new("PickupAntiWallHackModule.OnUpdate (total)");
@@ -76,7 +78,9 @@ internal class PickupAntiWallHackModule : PluginModule
         ItemPickupBase.OnPickupDestroyed += OnPickupDestroyed;
         Handlers.PlayerEvents.Left += OnLeft;
         Handlers.PlayerEvents.ChangedRole += OnChangedRole;
-        Handlers.PlayerEvents.ChangedSpectator += OnChangedSpectator;
+
+        if (Config.Instance.SpectatorAntiWallhack)
+            Handlers.PlayerEvents.ChangedSpectator += OnChangedSpectator;
 
         KeepSeen = Config.Instance.PickupAntiWallhackKeepSeenPickupsVisible;
 
@@ -155,7 +159,7 @@ internal class PickupAntiWallHackModule : PluginModule
     {
         using var measurement = SpectatorBenchmark.Start();
 
-        if (Config.Instance.SpectatorAntiWallhack && ev.NewTarget != ev.OldTarget && ev.Player.IsReady)
+        if (ev.NewTarget != null)
         {
             EnsurePickupsFresh(snapshotCycle >= 0 ? snapshotCycle : 0);
             SyncObserver(ev.Player, ev.NewTarget, force: true);
@@ -524,7 +528,7 @@ internal class PickupAntiWallHackModule : PluginModule
         if (connection is LocalConnectionToClient || !identity.TryGetComponent(out ItemPickupBase pickup) || IsExcluded(pickup))
             return true;
 
-        if (connection.identity == null || !Player.TryGet(connection.identity.netId, out Player player))
+        if (connection.identity == null || !Player.TryGet(connection.identity.netId, out Player? player))
             return false;
 
         bool known = Players.TryGetValue(player, out var state) && state.Visible.ContainsKey(pickup);
