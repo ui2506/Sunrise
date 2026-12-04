@@ -5,10 +5,6 @@ using LabApi.Features.Wrappers;
 using PlayerRoles;
 using PlayerRoles.FirstPersonControl;
 using PlayerRoles.FirstPersonControl.NetworkMessages;
-using PlayerRoles.PlayableScps.Scp049;
-using PlayerRoles.PlayableScps.Scp096;
-using PlayerRoles.PlayableScps.Scp939;
-using PlayerRoles.PlayableScps.Scp939.Mimicry;
 using Sunrise.API.Visibility;
 using Sunrise.Features.AntiWallHack.PlayerAntiWallHack.ForcedVisibility;
 using System;
@@ -22,11 +18,6 @@ internal class PlayerAntiWallHackModule : PluginModule
     sealed class PlayerState
     {
         public IFpcRole? Role;
-        public Scp049SenseAbility? Scp049Sense;
-        public Scp096Role? Scp096;
-        public Scp096TargetsTracker? Scp096Tracker;
-        public Scp939FocusAbility? Scp939Focus;
-        public EnvironmentalMimicry? Scp939Mimicry;
 
         public int Frame = -1;
         public Vector3 Position;
@@ -87,6 +78,7 @@ internal class PlayerAntiWallHackModule : PluginModule
         Array.Clear(_statesById, 0, _statesById.Length);
         VisiblePlayers.Clear();
         RaycastVisibilityCache.Clear();
+        ForcedVisibilityHelper.Clear();
         _cachedFrame = 0;
         _cachedTime = Time.time;
     }
@@ -201,7 +193,7 @@ internal class PlayerAntiWallHackModule : PluginModule
             if (targetState.BypassUntil > now)
                 return true;
 
-            if (IsExceptionalObserver(observerState, target))
+            if (ForcedVisibilityHelper.IsExceptionalObserver(observerRole, target))
                 return true;
 
             if (sqrDistance < GetForcedRangeSqr(target, targetRole, targetState, frame))
@@ -231,32 +223,10 @@ internal class PlayerAntiWallHackModule : PluginModule
         if (state.Role != role)
         {
             state.Role = role;
-            state.Scp049Sense = null;
-            state.Scp096 = null;
-            state.Scp096Tracker = null;
-            state.Scp939Focus = null;
-            state.Scp939Mimicry = null;
             state.ForcedRangeFrame = -1;
             state.RoomFrame = -1;
             state.Room = null;
             state.Visibility = null;
-
-            switch (role)
-            {
-                case Scp049Role scp049:
-                    scp049.SubroutineModule.TryGetSubroutine(out state.Scp049Sense);
-                    break;
-
-                case Scp096Role scp096:
-                    state.Scp096 = scp096;
-                    scp096.SubroutineModule.TryGetSubroutine(out state.Scp096Tracker);
-                    break;
-
-                case Scp939Role scp939:
-                    scp939.SubroutineModule.TryGetSubroutine(out state.Scp939Focus);
-                    scp939.SubroutineModule.TryGetSubroutine(out state.Scp939Mimicry);
-                    break;
-            }
         }
 
         if (state.Frame != frame)
@@ -329,19 +299,10 @@ internal class PlayerAntiWallHackModule : PluginModule
         bool emitsLight = item is FirearmItem firearm ? firearm.FlashlightEnabled : item?.Base is ILightEmittingItem { IsEmittingLight: true };
         float range = emitsLight
             ? float.PositiveInfinity
-            : ForcedVisibilityHelper.GetForcedVisibility(target, role, item, state.Scp939Focus, state.Scp939Mimicry);
+            : ForcedVisibilityHelper.GetForcedVisibility(target, role, item);
         state.ForcedRangeSqr = range * range;
 
         return state.ForcedRangeSqr;
-    }
-
-    static bool IsExceptionalObserver(PlayerState observerState, Player target)
-    {
-        if (observerState.Scp049Sense is { HasTarget: true } sense && sense.Target == target.ReferenceHub)
-            return true;
-
-        return observerState.Scp096 is { StateController.RageState: Scp096RageState.Enraged }
-            && observerState.Scp096Tracker?.Targets.Contains(target.ReferenceHub) == true;
     }
 }
 
