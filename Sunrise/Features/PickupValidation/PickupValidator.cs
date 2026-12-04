@@ -12,7 +12,7 @@ internal static class PickupValidator
     static readonly AutoBenchmark PickupTimeBenchmark = new("PickupValidator.OnPickingUp");
 
     internal static readonly Dictionary<Player, float> TemporaryPlayerBypass = [];
-    static readonly Dictionary<Player, (Pickup Pickup, float FinishTime)> Searches = [];
+    static readonly Dictionary<Player, (Pickup Pickup, float StartTime, float Duration)> Searches = [];
 
     internal static void OnSearchingPickup(PlayerSearchingPickupEventArgs ev)
     {
@@ -37,28 +37,29 @@ internal static class PickupValidator
         if (duration < 0.1f)
             return;
 
-        Searches[ev.Player] = (ev.Pickup, Time.time + duration);
+        Searches[ev.Player] = (ev.Pickup, Time.time, duration);
     }
 
     internal static void OnPickingUp<T>(T ev) where T : IPlayerEvent, IPickupEvent, ICancellableEvent
     {
-        using var measurement = PickupTimeBenchmark.Start();
+        if (ev.Player == null)
+            return;
 
-        #pragma warning disable CS8604
+        using var measurement = PickupTimeBenchmark.Start();
 
         if (!Searches.TryGetValue(ev.Player, out var search) || search.Pickup != ev.Pickup)
             return;
 
-        #pragma warning restore CS8604
+        float elapsed = Time.time - search.StartTime;
+        float earlyBy = search.Duration - elapsed;
 
-        float pickedUpTime = search.FinishTime - Time.time;
+        double latencyAllowance = InteractionRaycast.GetLatency(ev.Player);
+        double excess = earlyBy - latencyAllowance;
 
-        double latency = InteractionRaycast.GetLatency(ev.Player);
-
-        string details = $"Pickup time: {pickedUpTime}\nPickup latency: {latency}\nPickup and latency: {(pickedUpTime - latency):F2}";
-
-        if (pickedUpTime - latency > 0.1f)
+        if (excess > 0.1f)
         {
+            string details = $"{ev.Pickup.Type}: finished in {elapsed:F3}s (expected {search.Duration:F3}s, {earlyBy:F3}s early). Latency allowance: {latencyAllowance:F3}s, excess: {excess:F3}s (threshold: 0.100s).";
+
             Config.Instance.FastPickupDetectConfig.Handle(ev.Player, "FastPickup", details);
             ev.IsAllowed = false;
         }

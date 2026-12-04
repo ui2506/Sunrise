@@ -91,7 +91,7 @@ internal class DetectionHandler : PluginModule
     internal static string Report(Player player, string detection, string details, DetectionConfig config)
     {
         string reason = $"[Sunrise] {detection} detected!";
-        string report = $"{reason}\nPlayer [{player.PlayerId}] {player.Nickname} ({player.UserId})\n{details}";
+        string report = $"{reason}\n[{player.PlayerId}] {player.Nickname} ({player.UserId})\n{details}";
 
         Log.Warn(report);
 
@@ -99,7 +99,7 @@ internal class DetectionHandler : PluginModule
             _ = SendWebhook(config.DetectWebhook, report);
 
         if (config.DetectReport)
-            SendReport(player, $"{reason}\n{details}");
+            SendReport(player, $"{reason}\n```\n{details}\n```");
 
         return reason;
     }
