@@ -32,6 +32,7 @@ internal sealed class PickupPoints(ItemPickupBase pickup)
         foreach (Vector3 point in points)
         {
             raysLeft--;
+
             if (!Physics.Linecast(camera, point, out RaycastHit hit, mask, QueryTriggerInteraction.Ignore) || hit.transform.IsChildOf(pickup.transform))
                 return true;
         }

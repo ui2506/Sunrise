@@ -9,6 +9,8 @@ namespace Sunrise.Features.AntiBigStep;
 
 internal class AntiBigStepModule : PluginModule
 {
+    public override string Name { get; } = "AntiBigStep";
+
     static readonly AutoBenchmark PositionOverrideBenchmark = new("AntiBigStepModule.OnPositionOverridden");
     static readonly AutoBenchmark MovementBenchmark = new("AntiBigStepModule.OnMovement");
 

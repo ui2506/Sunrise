@@ -1,0 +1,145 @@
+# Sunrise
+
+🌐 **Language:** [🇬🇧 English](./README-English.md) | [🇷🇺 Русский](./README-Russia.md)
+
+SCP:SL anti-cheat that actually works.
+
+Created to prevent common exploits and add server authority in places where it lacks.
+
+**Defeated cheats:** Silent aim, Spinbot, Wallhack (players, spectators & pickups), Item pickup through walls, FastPickup, BigStep, NoRecoil, Tesla Gate bypass, Door / Locker / Elevator Manipulator, and [common exploits](#-common-exploit-patches).
+
+---
+
+[![Downloads](https://img.shields.io/github/downloads/ui2506/Sunrise/total?label=Downloads&color=333333&style=for-the-badge)](https://github.com/ui2506/Sunrise/releases/latest)
+[![Discord](https://img.shields.io/discord/1277301350828478525?style=for-the-badge&logo=discord&logoColor=f9f9f9&label=Discord&color=5865f2)](https://discord.gg/9nAaRVNCq3)
+
+---
+
+# Features
+
+## 🔫 Server-Side Backtrack
+
+> Silent aim doesn't aim, spinbots fire in random directions, fake rotation prevents aiming.
+> Cheaters are forced to use aim lock, which is much easier to notice.
+
+The default latency compensation system (Backtrack) in SCP:SL
+allows shooters to send their own and the target's position and rotation at the moment of firing.
+The server does minimal position validation and no rotation validation, opening the door for exploits like silent aim and shooting through walls.
+
+We replace this default system with a more secure server-side solution, effectively eliminating the possibility of such exploits.
+
+The system works by recording a precise history of each player's position and rotation. When a player fires,
+the server no longer trusts client-provided data. Instead, it locates the closest valid entry in the player's actual historical data,
+ensuring that only legitimate shots, based on real past positions and rotations, are processed.
+
+## 🧱 Anti-Wallhack
+
+> Significantly reduces wallhack effective range inside the facility.
+
+In the base game, the server sends data about players from 36 meters away, regardless of walls or room boundaries.
+Sunrise significantly limits this by introducing a visibility system based on room layouts.
+
+The server now only shares player data if the observer's current room can "see" the target's room (e.g., through connected doors or open spaces).
+This effectively prevents wallhack from spotting players across the map.
+
+Edge cases like SCP abilities (e.g., SCP-049's sense, enraged SCP-096's targets, or SCP-939's hearing) and sound/light cues are respected to preserve vanilla gameplay mechanics.
+
+### Raycast Anti-Wallhack
+
+![Preview](https://github.com/ui2506/Sunrise/blob/master/Previews/RaycastWallhackPreview.gif)
+
+Raycast Anti-Wallhack is an additional feature that complements the system by using raycasts to confirm visibility.
+It yields almost perfect results, though it adds extra CPU work when many players are close together.
+If needed, you can disable it separately in the configuration file.
+It is recommended to use the `Benchmark` option in the config (which logs periodic stats and an average round summary on round restart) to measure performance on your server.
+
+### Spectator Anti-Wallhack
+
+The `SpectatorAntiWallhack` option restricts what spectators can see: spectators only receive player visibility that is currently visible to the living player they are watching (with a small ~0.3s delay when appearing).
+During the death camera, a 30-meter radius is used. Overwatch still sees all players.
+
+### Pickup Anti-Wallhack
+
+The `PickupAntiWallhack` option hides ground pickups using room visibility and raycasts. Hidden pickups are excluded from the client's network observers, so their spawn and observer-based updates are withheld until they become visible. By default, they are hidden again when visibility is lost; set `PickupAntiWallhackKeepSeenPickupsVisible` to `true` to keep already-seen pickups visible.
+
+Hidden pickups are checked about every 0.1 seconds and visible pickups are rechecked after 1 second (extra raycasts continue on the next update in crowded areas). Pickups within 3 units of the observer or a directly visible pickup are shown within the normal visibility range (30m indoors, 50m on Surface). Spectators mirror their target's visible pickups; Overwatch, radios, active SCP-244, active SCP-018, and thrown projectiles are excluded. Custom maps need correct collision layers, just like player raycast visibility.
+
+## 📦 Pickup Validation & Anti-FastPickup
+
+> Prevents picking up items through walls and picking up items faster than allowed.
+
+By default, the server does not perform line-of-sight checks when a player attempts to pick up an item, allowing cheaters to grab items through walls, doors, and other obstacles.
+
+The `PickupValidation` module validates pickups in two ways:
+- **Line-of-sight check:** When a player starts searching a pickup (including ammo and dropped SCP-330 candy, excluding body armor and rescaled pickups), a raycast from the player's camera along their latest recorded look direction — with a latency- and TPS-compensated nearby sphere-cast fallback — must hit the requested pickup within 3 meters.
+- **FastPickup detection:** Tracks the search start time against the expected search duration (`SearchTimeForPlayer`), accounting for player latency. Pickups that finish significantly early are blocked and handled via `FastPickupDetectConfig`.
+
+## 🪜 Anti-BigStep
+
+> Detects and blocks illegal upward step-up movement cheats.
+
+The `AntiBigStep` module monitors client movement packets for sudden upward displacement that exceeds legitimate jump/movement velocity (while ignoring elevators, noclip, recent role spawns, and server position overrides).
+
+Suspicious upward movement is rubberbanded back to the server position, and confirmed detections trigger the action configured in `AntiBigStepDetectConfig`.
+
+## 🎯 Anti-NoRecoil
+
+> Detects sustained weapon bursts with unnaturally low recoil.
+
+The `AntiNoRecoil` module analyzes sustained firing bursts using recorded aim history (`BacktrackHistory`), compensating for steady aim movement and skipping shots near vertical pitch limits.
+
+When a burst produces unusually low aim deviation across repeated firing intervals, it triggers the action configured in `AntiNoRecoilDetectConfig`.
+
+## ⚡ Server-Side Tesla Damage
+
+> Prevents cheaters from bypassing Tesla Gate damage.
+
+In the base game, Tesla Gates rely on clients to report themselves getting hit.
+Cheaters can exploit this, making them fully immune to Teslas.
+
+Sunrise adds a hybrid server-side system. The plugin simulates Tesla Gate bursts on the server for a decreased duration to account for latency,
+tracking players in the shock area while the server-side burst is active. After a short delay, it verifies if players reported the damage as expected.
+If a player did not report the damage, the server forces Tesla damage to be applied.
+
+## 🚪 Interaction Validation (Doors, Lockers & Elevators)
+
+> Prevents cheaters from interacting with doors, lockers, or elevator panels without looking at them.
+
+By default, the server only performs basic distance/line-of-sight verification for interactions.
+`DoorInteractionValidation` casts a ray from the player's camera along their latest recorded look direction (with a latency- and TPS-compensated fallback) to verify they are actually looking at the door button, locker compartment, or elevator panel they interact with.
+
+## 🚨 Detections, Warnings & Reporting
+
+Detections (`AntiBigStep`, `AntiNoRecoil`, `FastPickup`) share a unified configuration system (`DetectionConfig`):
+- **Actions:** `None`, `Kill`, `Kick`, or `Ban` (with configurable `DetectBanDuration`).
+- **Warning threshold:** Non-ban detections (`None`, `Kick`, `Kill`) count as warnings; reaching `MaxWarnCount` warnings across detections within `MaxWarnCountWindow` seconds automatically escalates to a ban (set `MaxWarnCount` to `0` to disable).
+- **Notifications:** Supports local in-game staff chat reports (`DetectReport`) and Discord webhooks (`DetectWebhook`).
+
+## 🩹 Common Exploit Patches
+
+- **SCP-3114 item use exploit:** Prevents SCP-3114 from shooting firearms or using usable items.
+- **Handcuffed inventory exploit:** Prevents disarmed (cuffed) players from equipping items.
+
+---
+
+# 🛠️ Installation
+
+Requires [LabAPI](https://github.com/northwood-studios/LabAPI) 1.1.7 and Harmony 2.4.2.
+Put `Sunrise.dll` in your server's `LabAPI/plugins` folder and `0Harmony.dll` in `LabAPI/dependencies`.
+LabAPI is included with the dedicated server. Configuration is generated by LabAPI on the first load.
+
+---
+
+# 🤝 Community & Contributions
+
+If you want to contribute or just like the project, feel free to join the [Discord server](https://discord.gg/9nAaRVNCq3).
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) for more information.
+
+---
+
+# 📄 License
+
+Sunrise is licensed under the MIT License.
+You are free to use, modify, and include this project (or parts of it) in private or commercial projects.
+
+See [LICENSE](../../LICENSE) for full legal terms.

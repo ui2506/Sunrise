@@ -4,6 +4,8 @@ namespace Sunrise.Features.PickupValidation;
 
 internal class PickupValidationModule : PluginModule
 {
+    public override string Name { get; } = "AntiNoClipPickup, AntiFastPickup";
+
     protected override void OnEnabled()
     {
         if (!Config.Instance.PickupValidation)

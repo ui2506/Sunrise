@@ -10,6 +10,8 @@ namespace Sunrise.API.Backtracking;
 /// </summary>
 internal class BacktrackingModule : PluginModule
 {
+    public override string Name { get; } = "ServersideBacktrack";
+
     protected override void OnEnabled()
     {
         if (!Config.Instance.ServersideBacktrack && !Config.Instance.PickupValidation && !Config.Instance.DoorInteractionValidation && !Config.Instance.AntiNoRecoil)

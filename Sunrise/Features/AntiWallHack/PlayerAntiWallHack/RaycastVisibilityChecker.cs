@@ -35,37 +35,39 @@ internal static class RaycastVisibilityChecker
 
     static readonly AutoBenchmark Benchmark = new("RaycastVisibilityChecker.IsVisible (cache miss)");
 
-    public static bool IsVisible(Player playerA, Player playerB, Room? observerRoom, Room? targetRoom)
+    public static bool IsVisible(Player playerA, Player playerB, Room? observerRoom, Room? targetRoom, float now)
     {
         int key = RaycastVisibilityCache.GetKey(playerA.PlayerId, playerB.PlayerId);
 
-        if (RaycastVisibilityCache.TryGet(key, out bool value))
+        if (RaycastVisibilityCache.TryGet(key, now, out bool value))
             return value;
 
         using var measurement = Benchmark.Start();
 
         int mask = VisibilityData.GetVisionMask(observerRoom, targetRoom);
 
-        bool result = CheckDirectionalVisibility(playerA, playerB, mask) || CheckDirectionalVisibility(playerB, playerA, mask);
-        
-        RaycastVisibilityCache.Save(key, result);
+        Vector3 camA = playerA.Camera.position;
+        Vector3 camB = playerB.Camera.position;
+
+        bool result = !Physics.Linecast(camA, camB, mask);
+
+        if (result)
+        {
+            Debug.DrawLine(camA, camB, Colors.Blue * 50, 0.11f);
+        }
+        else
+        {
+            Debug.DrawPoint(camB, Colors.Orange * 50, 0.11f);
+            result = CheckBodyVisibility(camA, camB, playerB, mask) || CheckBodyVisibility(camB, camA, playerA, mask);
+        }
+
+        RaycastVisibilityCache.Save(key, result, now);
 
         return result;
     }
 
-    static bool CheckDirectionalVisibility(Player observer, Player target, int mask)
+    static bool CheckBodyVisibility(Vector3 observerPosition, Vector3 targetPosition, Player target, int mask)
     {
-        Vector3 observerPosition = observer.Camera.position;
-        Vector3 targetPosition = target.Camera.position;
-
-        if (!Physics.Linecast(observerPosition, targetPosition, mask))
-        {
-            Debug.DrawLine(observerPosition, targetPosition, Colors.Blue * 50, 0.11f);
-            return true;
-        }
-
-        Debug.DrawPoint(targetPosition, Colors.Orange * 50, 0.11f);
-
         Vector3 directionToObserver = (observerPosition - targetPosition).normalized;
 
         SetVisibilityPoints(targetPosition, Vector3.Cross(directionToObserver, Vector3.up), Vector3.up, target);
@@ -139,17 +141,17 @@ internal static class RaycastVisibilityCache
         KeysToRemove.Clear();
     }
 
-    internal static void Save(int key, bool value)
+    internal static void Save(int key, bool value, float now)
     {
         float cacheTime = value ? VisibleCacheTime : NotVisibleCacheTime;
-        CachedVisibility[key] = (Time.time + cacheTime, value);
+        CachedVisibility[key] = (now + cacheTime, value);
     }
 
-    internal static bool TryGet(int key, out bool value)
+    internal static bool TryGet(int key, float now, out bool value)
     {
         if (CachedVisibility.TryGetValue(key, out (float Expiration, bool Value) cache))
         {
-            if (cache.Expiration - Time.time > 0)
+            if (cache.Expiration > now)
             {
                 value = cache.Value;
                 return true;

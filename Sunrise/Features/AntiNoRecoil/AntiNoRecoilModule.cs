@@ -8,6 +8,8 @@ namespace Sunrise.Features.AntiNoRecoil;
 
 internal class AntiNoRecoilModule : PluginModule
 {
+    public override string Name { get; } = "AntiNoRecoil";
+
     static readonly AutoBenchmark Benchmark = new("AntiNoRecoilModule.OnShot");
 
     const int RequiredIntervals = 8;

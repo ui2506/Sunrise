@@ -8,20 +8,50 @@ using PlayerRoles.PlayableScps.Scp106;
 using PlayerRoles.PlayableScps.Scp173;
 using PlayerRoles.PlayableScps.Scp939;
 using PlayerRoles.PlayableScps.Scp939.Mimicry;
+using PlayerRoles.Subroutines;
 using System.Diagnostics.CodeAnalysis;
 
 namespace Sunrise.Features.AntiWallHack.PlayerAntiWallHack.ForcedVisibility;
 
 internal static class ForcedVisibilityHelper
 {
-    public static float GetForcedVisibility(Player player) => player.RoleBase switch
+    public static void Clear()
+    {
+        SubroutineCache<Scp049SenseAbility>.Clear();
+        SubroutineCache<Scp096TargetsTracker>.Clear();
+        SubroutineCache<Scp939FocusAbility>.Clear();
+        SubroutineCache<EnvironmentalMimicry>.Clear();
+    }
+
+    public static bool IsExceptionalObserver(IFpcRole observerRole, Player target)
+    {
+        switch (observerRole)
+        {
+            case Scp049Role scp049:
+                if (SubroutineCache<Scp049SenseAbility>.Get(scp049) is { HasTarget: true } sense)
+                    return sense.Target == target.ReferenceHub;
+
+                return false;
+
+            case Scp096Role { StateController.RageState: Scp096RageState.Enraged } scp096:
+                if (SubroutineCache<Scp096TargetsTracker>.Get(scp096)?.Targets.Contains(target.ReferenceHub) == true)
+                    return true;
+
+                return false;
+
+            default:
+                return false;
+        }
+    }
+
+    public static float GetForcedVisibility(Player player, IFpcRole role, Item? currentItem) => role switch
     {
         Scp939Role scp939 => Get939Visibility(scp939),
         Scp096Role scp096 => Get096Visibility(scp096),
         Scp106Role scp106 => Get106Visibility(scp106),
         Scp049Role or Scp173Role or ZombieRole => 100, // Those guys can be heard from more then 36m away
 
-        HumanRole humanRole => GetHumanVisibility(player, humanRole),
+        HumanRole humanRole => GetHumanVisibility(player, humanRole, currentItem),
         _ => 12,
     };
 
@@ -35,12 +65,12 @@ internal static class ForcedVisibilityHelper
         float result = GetMovementInfo(scp939, out bool isJumping) switch
         {
             MovementState.Sprinting => 100,
-            _ => (scp939.SubroutineModule.TryGetSubroutine(out Scp939FocusAbility focus) && focus.TargetState) ? 7f : 15f,
+            _ => SubroutineCache<Scp939FocusAbility>.Get(scp939) is { TargetState: true } ? 7f : 15f,
         };
 
         if (isJumping)
             result = Mathf.Max(result, 30);
-        else if (scp939.SubroutineModule.TryGetSubroutine(out EnvironmentalMimicry mimicry) && !mimicry.Cooldown.IsReady)
+        else if (SubroutineCache<EnvironmentalMimicry>.Get(scp939) is { Cooldown.IsReady: false })
             result = Mathf.Max(result, 30);
 
         return result;
@@ -75,7 +105,7 @@ internal static class ForcedVisibilityHelper
         return result;
     }
 
-    static float GetHumanVisibility(Player player, HumanRole humanRole)
+    static float GetHumanVisibility(Player player, HumanRole humanRole, Item? currentItem)
     {
         float result = GetMovementInfo(humanRole, out bool isJumping) switch
         {
@@ -89,7 +119,7 @@ internal static class ForcedVisibilityHelper
         else if (isJumping)
             result = Mathf.Max(result, 8);
 
-        result = Mathf.Max(result, ItemVisibilityHelper.GetVisibilityRange(player.CurrentItem));
+        result = Mathf.Max(result, ItemVisibilityHelper.GetVisibilityRange(currentItem));
 
         return result;
     }
@@ -115,5 +145,23 @@ internal static class ForcedVisibilityHelper
         Walking,
         Sprinting,
         Stationary,
+    }
+
+    static class SubroutineCache<T> where T : SubroutineBase
+    {
+        static readonly Dictionary<ISubroutinedRole, T?> Cache = [];
+
+        public static T? Get(ISubroutinedRole role)
+        {
+            if (!Cache.TryGetValue(role, out T? subroutine))
+            {
+                role.SubroutineModule.TryGetSubroutine(out subroutine);
+                Cache[role] = subroutine;
+            }
+
+            return subroutine;
+        }
+
+        public static void Clear() => Cache.Clear();
     }
 }

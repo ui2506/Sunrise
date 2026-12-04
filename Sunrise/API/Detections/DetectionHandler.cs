@@ -10,8 +10,8 @@ namespace Sunrise.API.Detections;
 
 internal class DetectionHandler : PluginModule
 {
-    static readonly AutoBenchmark HandleBenchmark = new("DetectionHandler.Handle (includes Report)");
-    static readonly AutoBenchmark ReportBenchmark = new("DetectionHandler.Report");
+    public override string Name { get; } = "DetectionHandler";
+    public override bool ShowName { get; } = false;
 
     static readonly Dictionary<Player, List<float>> ReportCount = [];
     static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(10) };
@@ -38,13 +38,10 @@ internal class DetectionHandler : PluginModule
 
     internal static void Handle(Player player, string detection, string details, ActionType action, DetectionConfig config)
     {
-        using var measurement = HandleBenchmark.Start();
-
         if (!ReportCount.TryGetValue(player, out List<float> reports))
-        {
-            reports = [];
-            ReportCount[player] = reports;
-        }
+            ReportCount[player] = reports = [];
+
+        string reason = $"[Sunrise] {detection} detected!";
 
         if (action != ActionType.Ban && Config.Instance.MaxWarnCount > 0)
         {
@@ -55,9 +52,13 @@ internal class DetectionHandler : PluginModule
                 action = ActionType.Ban;
                 details += $"\nBan triggered by the warning threshold: at least {Config.Instance.MaxWarnCount} warnings in the last {Config.Instance.MaxWarnCountWindow} seconds.";
             }
-        }
 
-        string reason = Report(player, detection, details, config);
+            Report(player, detection, details, config);
+        }
+        else if (CanReport(player))
+        {
+            Report(player, detection, details, config);
+        }
 
         switch (action)
         {
@@ -89,21 +90,16 @@ internal class DetectionHandler : PluginModule
 
     internal static string Report(Player player, string detection, string details, DetectionConfig config)
     {
-        using var measurement = ReportBenchmark.Start();
-
         string reason = $"[Sunrise] {detection} detected!";
-        string report = $"{reason}\nPlayer [{player.PlayerId}] {player.Nickname} ({player.UserId})\n{details}";
+        string report = $"{reason}\n[{player.PlayerId}] {player.Nickname} ({player.UserId})\n{details}";
 
         Log.Warn(report);
 
-        if (CanReport(player))
-        {
-            if (!string.IsNullOrWhiteSpace(config.DetectWebhook))
-                _ = SendWebhook(config.DetectWebhook, report);
+        if (!string.IsNullOrWhiteSpace(config.DetectWebhook))
+            _ = SendWebhook(config.DetectWebhook, report);
 
-            if (config.DetectReport)
-                SendReport(player, $"{reason}\n{details}");
-        }
+        if (config.DetectReport)
+            SendReport(player, $"{reason}\n```\n{details}\n```");
 
         return reason;
     }
@@ -140,11 +136,11 @@ internal class DetectionHandler : PluginModule
             using HttpResponseMessage response = await Client.PostAsync(webhook, content).ConfigureAwait(false);
 
             if (!response.IsSuccessStatusCode)
-                Log.Warn($"[DetectionHandler] Webhook returned HTTP {(int)response.StatusCode}.");
+                Log.Error($"[DetectionHandler] Webhook returned HTTP {(int)response.StatusCode}.");
         }
         catch (Exception exception)
         {
-            Log.Warn($"[DetectionHandler] Webhook failed ({exception.GetType().Name}).");
+            Log.Error($"[DetectionHandler] Webhook failed ({exception.GetType().Name}).");
         }
     }
 }

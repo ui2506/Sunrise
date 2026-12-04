@@ -7,6 +7,9 @@ namespace Sunrise.API.Visibility;
 
 internal class VisibilityModule : PluginModule
 {
+    public override string Name { get; } = "VisibilityModule";
+    public override bool ShowName { get; } = false;
+
     protected override void OnEnabled()
     {
         SeedSynchronizer.OnGenerationStage += OnMapGenerationStage;

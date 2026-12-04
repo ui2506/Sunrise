@@ -11,6 +11,8 @@ namespace Sunrise.Features.ServersideTeslaDamage;
 /// </summary>
 internal class ServersideTeslaDamageModule : PluginModule
 {
+    public override string Name { get; } = "AntiTeslaBypass";
+
     protected override void OnEnabled()
     {
         if (!Config.Instance.ServersideTeslaDamage)
