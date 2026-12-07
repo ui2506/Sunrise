@@ -80,7 +80,11 @@ The `PickupValidation` module validates pickups in two ways:
 
 The `AntiBigStep` module monitors client movement packets for sudden upward displacement that exceeds legitimate jump/movement velocity (while ignoring elevators, noclip, recent role spawns, and server position overrides).
 
-Suspicious upward movement is rubberbanded back to the server position, and confirmed detections trigger the action configured in `AntiBigStepDetectConfig`.
+When suspicious upward movement is detected, it is checked against known unreachable spots (`BannedPositions`), including Light Containment Zone corridor ceilings (above 3.2m) and mapped spots in `Outside`, `HczMicroHID`, `HczTestroom`, `HczWarhead`, and `HCZ_Intersection_Junk`:
+- **Confirmed (`BigStep`):** If the new position falls inside a banned spot, the action configured in `AntiBigStepDetectConfig` is applied immediately.
+- **Unconfirmed (`Possible BigStep`):** The player is rubberbanded back to the server position and logged as a warning (which counts toward `MaxWarnCount`).
+
+If you notice other common BigStep spots that should be covered, feel free to open an issue on [GitHub Issues](https://github.com/ui2506/Sunrise/issues).
 
 ## 🎯 Anti-NoRecoil
 
