@@ -11,6 +11,11 @@ internal class AntiBigStepModule : PluginModule
 {
     public override string Name { get; } = "AntiBigStep";
 
+    protected override List<PluginModule> SubModules { get; } =
+    [
+        new BannedPositions(),
+    ];
+
     static readonly AutoBenchmark PositionOverrideBenchmark = new("AntiBigStepModule.OnPositionOverridden");
     static readonly AutoBenchmark MovementBenchmark = new("AntiBigStepModule.OnMovement");
 
@@ -28,7 +33,6 @@ internal class AntiBigStepModule : PluginModule
         SunrisePlugin.Harmony.CreateClassProcessor(typeof(ServerOverridePositionPatch)).Patch();
 
         Handlers.PlayerEvents.ChangedRole += OnChangedRole;
-        Handlers.PlayerEvents.Left += OnLeft;
 
         base.OnEnabled();
     }
@@ -36,7 +40,6 @@ internal class AntiBigStepModule : PluginModule
     protected override void OnDisabled()
     {
         Handlers.PlayerEvents.ChangedRole -= OnChangedRole;
-        Handlers.PlayerEvents.Left -= OnLeft;
 
         base.OnDisabled();
     }
@@ -44,7 +47,6 @@ internal class AntiBigStepModule : PluginModule
     protected override void OnReset() => Players.Clear();
 
     static void OnChangedRole(PlayerChangedRoleEventArgs ev) => Players.Remove(ev.Player.ReferenceHub);
-    static void OnLeft(PlayerLeftEventArgs ev) => Players.Remove(ev.Player.ReferenceHub);
 
     internal static void OnPositionOverridden(ReferenceHub hub)
     {
@@ -78,14 +80,14 @@ internal class AntiBigStepModule : PluginModule
         if (!Players.TryGetValue(hub, out MovementData data))
             Players[hub] = data = new();
 
-        Vector3 position = sync._position.Position;
+        Vector3 newPosition = sync._position.Position;
 
         float now = Time.time;
-        float rise = position.y - data.Position.y;
+        float rise = newPosition.y - data.Position.y;
         float elapsed = now - data.Time;
         bool hasPrevious = data.HasPosition && data.Waypoint == sync._position.WaypointId;
 
-        data.Position = position;
+        data.Position = newPosition;
         data.Time = now;
         data.Waypoint = sync._position.WaypointId;
         data.HasPosition = true;
@@ -94,7 +96,7 @@ internal class AntiBigStepModule : PluginModule
             return true;
 
         float upwardSpeed = Mathf.Max(module.JumpSpeed * module.Motor.JumpController.JumpMultiplier, module.Motor.MoveDirection.y);
-        float serverDifference = position.y - module.Position.y;
+        float serverDifference = newPosition.y - module.Position.y;
 
         if (!IsSuspicious(rise, elapsed, upwardSpeed, serverDifference))
             return true;
@@ -103,23 +105,22 @@ internal class AntiBigStepModule : PluginModule
         {
             Bounds bounds = elevator.WorldSpaceRelativeBounds.Bounds;
 
-            if (bounds.Contains(module.Position) || bounds.Contains(position))
+            if (bounds.Contains(module.Position) || bounds.Contains(newPosition))
                 return true;
         }
 
         Player player = Player.Get(hub);
 
-        int ping = LiteNetLib4MirrorServer.GetPing(player.Connection.connectionId) * 2;
+        Room.TryGetRoomAtPosition(module.Position, out Room? oldPosRoom);
+        Room.TryGetRoomAtPosition(newPosition, out Room? newPosRoom);
+
         string details = string.Empty;
-        bool confirmed = serverDifference > 1f && module.CharController.stepOffset > 0.225f && ping < 120;
+        bool confirmed = BannedPositions.Check(newPosRoom, newPosition);
         bool warn = !confirmed && now >= data.NextWarning;
 
         if (warn || DetectionHandler.CanReport(player))
         {
-            Room.TryGetRoomAtPosition(module.Position, out Room? oldPosRoom);
-            Room.TryGetRoomAtPosition(position, out Room? newPosRoom);
-
-            details = $"Old position: {module.Position} Room: {oldPosRoom?.Name ?? MapGeneration.RoomName.Unnamed} {oldPosRoom?.Transform.InverseTransformPoint(module.Position) ?? Vector3.zero}\nNew position: {position} Room: {newPosRoom?.Name ?? MapGeneration.RoomName.Unnamed} {newPosRoom?.Transform.InverseTransformPoint(position) ?? Vector3.zero}\nrise: {rise:F2}, interval: {elapsed:F3}s, server difference: {serverDifference:F2}, step offset: {module.CharController.stepOffset:F3}, ping {ping}.";
+            details = $"Old position: {module.Position} Room: {oldPosRoom?.Name ?? MapGeneration.RoomName.Unnamed} {oldPosRoom?.Transform.InverseTransformPoint(module.Position) ?? Vector3.zero}\nNew position: {newPosition} Room: {newPosRoom?.Name ?? MapGeneration.RoomName.Unnamed} {newPosRoom?.Transform.InverseTransformPoint(newPosition) ?? Vector3.zero}\nrise: {rise:F2}, interval: {elapsed:F3}s, server difference: {serverDifference:F2}, step offset: {module.CharController.stepOffset:F3}, ping {LiteNetLib4MirrorServer.GetPing(player.Connection.connectionId) * 2}.";
 
             Config.Instance.AntiBigStepDetectConfig.Handle(player, confirmed ? "BigStep" : "Possible BigStep", details, confirmed ? Config.Instance.AntiBigStepDetectConfig.DetectAction : ActionType.None);
         }
