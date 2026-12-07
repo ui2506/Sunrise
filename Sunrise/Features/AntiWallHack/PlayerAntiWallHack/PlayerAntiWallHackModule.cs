@@ -124,14 +124,8 @@ internal class PlayerAntiWallHackModule : PluginModule
 
     static void OnChangedSpectator(PlayerChangedSpectatorEventArgs ev)
     {
-        try {
-            if (ev.NewTarget != null)
-                ev.Player.Connection.Send(new FpcPositionMessage(ev.NewTarget.ReferenceHub));
-        }
-        catch (Exception ex)
-        {
-            Log.Error($"NewTarget is null: {ev.NewTarget == null}, OldTarget is null: {ev.OldTarget == null}, Player is null: {ev.Player == null}, Exception: {ex}");
-        }
+        if (ev.NewTarget != null)
+            ev.Player.Connection.Send(new FpcPositionMessage(ev.NewTarget.ReferenceHub));
     }
 
     static void OnValidatedVisibility(PlayerValidatedVisibilityEventArgs ev)

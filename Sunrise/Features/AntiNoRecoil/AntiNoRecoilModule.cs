@@ -2,7 +2,6 @@ using InventorySystem.Items.Firearms.Modules;
 using LabApi.Events.Arguments.PlayerEvents;
 using LabApi.Features.Wrappers;
 using Sunrise.API.Backtracking;
-using Sunrise.API.Detections;
 
 namespace Sunrise.Features.AntiNoRecoil;
 
@@ -150,9 +149,9 @@ internal class AntiNoRecoilModule : PluginModule
         burst.NextReport = now + 10f;
 
         if (Config.Instance.Debug)
-            Debug.Log($"[AntiNoRecoil] Reporting {ev.Player.Nickname} for Possible NoRecoil.");
+            Debug.Log($"[AntiNoRecoil] Reporting {ev.Player.Nickname} for NoRecoil.");
 
-        Config.Instance.AntiNoRecoilDetectConfig.Handle(ev.Player, "Possible NoRecoil", $"{ev.FirearmItem.Type}: {RequiredIntervals} low-deviation intervals within the last {EvidenceWindow}. Last peak: {deviation:F3} degrees, threshold: {tolerance:F3} degrees.");
+        Config.Instance.AntiNoRecoilDetectConfig.Handle(ev.Player, "NoRecoil", $"{ev.FirearmItem.Type}: {RequiredIntervals} low-deviation intervals within the last {EvidenceWindow}. Last peak: {deviation:F3} degrees, threshold: {tolerance:F3} degrees.");
     }
 
     static float GetTolerance(FirearmItem firearm)

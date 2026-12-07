@@ -53,11 +53,11 @@ internal class DetectionHandler : PluginModule
                 details += $"\nBan triggered by the warning threshold: at least {Config.Instance.MaxWarnCount} warnings in the last {Config.Instance.MaxWarnCountWindow} seconds.";
             }
 
-            Report(player, detection, details, config);
+            Report(player, detection, details, action, config);
         }
         else if (CanReport(player))
         {
-            Report(player, detection, details, config);
+            Report(player, detection, details, action, config);
         }
 
         switch (action)
@@ -88,15 +88,16 @@ internal class DetectionHandler : PluginModule
         }
     }
 
-    internal static string Report(Player player, string detection, string details, DetectionConfig config)
+    internal static string Report(Player player, string detection, string details, ActionType action, DetectionConfig config)
     {
         string reason = $"[Sunrise] {detection} detected!";
-        string report = $"{reason}\n[{player.PlayerId}] {player.Nickname} ({player.UserId})\n{details}";
+        string target = $"[{player.PlayerId}] {player.Nickname} ({player.UserId}) [{player.IpAddress}]";
+        string report = $"{reason}\n{target}\n{details}";
 
         Log.Warn(report);
 
         if (!string.IsNullOrWhiteSpace(config.DetectWebhook))
-            _ = SendWebhook(config.DetectWebhook, report);
+            _ = SendWebhook(config.DetectWebhook, detection, target, details, action);
 
         if (config.DetectReport)
             SendReport(player, $"{reason}\n```\n{details}\n```");
@@ -119,16 +120,47 @@ internal class DetectionHandler : PluginModule
         Handlers.PlayerEvents.OnReportedCheater(new PlayerReportedCheaterEventArgs(host.ReferenceHub, player.ReferenceHub, ev.Reason));
     }
 
-    static async Task SendWebhook(string webhook, string report)
+    static async Task SendWebhook(string webhook, string detection, string target, string details, ActionType action)
     {
         if (string.IsNullOrWhiteSpace(webhook))
             return;
+
+        string actionName = action switch
+        {
+            ActionType.Ban => "Banned",
+            ActionType.Kick => "Kicked",
+            ActionType.Kill => "Killed",
+            _ => "None",
+        };
+
+        int color = action switch
+        {
+            ActionType.Ban => 0xff0000,
+            ActionType.Kick => 0xffff00,
+            ActionType.Kill => 0xffff00,
+            _ => 0x999999,
+        };
 
         try
         {
             string json = Utf8Json.JsonSerializer.ToJsonString(new
             {
-                content = report.Length > 2000 ? report.Substring(0, 2000) : report,
+                content = (string?)null,
+                embeds = new[]
+                {
+                    new
+                    {
+                        title = $"{detection} detected",
+                        color,
+                        fields = new[]
+                        {
+                            new { name = "Target", value = target },
+                            new { name = "Details", value = string.IsNullOrEmpty(details) ? "-" : details },
+                            new { name = "Action", value = actionName },
+                        },
+                    },
+                },
+                attachments = Array.Empty<string>(),
                 allowed_mentions = new { parse = Array.Empty<string>() },
             });
 
