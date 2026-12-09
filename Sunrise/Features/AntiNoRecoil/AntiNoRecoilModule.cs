@@ -30,7 +30,6 @@ internal class AntiNoRecoilModule : PluginModule
         }
 
         Handlers.PlayerEvents.ShotWeapon += OnShot;
-        Handlers.PlayerEvents.Left += OnLeft;
         Handlers.PlayerEvents.ChangedRole += OnChangedRole;
 
         base.OnEnabled();
@@ -39,14 +38,13 @@ internal class AntiNoRecoilModule : PluginModule
     protected override void OnDisabled()
     {
         Handlers.PlayerEvents.ShotWeapon -= OnShot;
-        Handlers.PlayerEvents.Left -= OnLeft;
         Handlers.PlayerEvents.ChangedRole -= OnChangedRole;
 
         base.OnDisabled();
     }
 
     protected override void OnReset() => Bursts.Clear();
-    static void OnLeft(PlayerLeftEventArgs ev) => Bursts.Remove(ev.Player);
+
     static void OnChangedRole(PlayerChangedRoleEventArgs ev) => Bursts.Remove(ev.Player);
 
     static void OnShot(PlayerShotWeaponEventArgs ev)

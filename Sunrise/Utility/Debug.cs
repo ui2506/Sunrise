@@ -13,7 +13,7 @@ internal static class Debug
 
         color = GetColor(color);
 
-        var cube = PrimitiveObjectToy.Create(networkSpawn: false);
+        PrimitiveObjectToy cube = PrimitiveObjectToy.Create(networkSpawn: false);
         cube.Type = PrimitiveType.Cube;
         cube.Flags = PrimitiveFlags.Visible;
         cube.Position = position;
@@ -33,7 +33,7 @@ internal static class Debug
 
         GetLineData(start, end, 0.01f, false, out Vector3 position, out Vector3 scale, out Quaternion rotation);
 
-        var line = PrimitiveObjectToy.Create(networkSpawn: false);
+        PrimitiveObjectToy line = PrimitiveObjectToy.Create(networkSpawn: false);
         line.Type = PrimitiveType.Cylinder;
         line.Flags = PrimitiveFlags.Visible;
         line.Position = position;
@@ -52,7 +52,7 @@ internal static class Debug
 
         color = GetColor(color);
 
-        var point = PrimitiveObjectToy.Create(networkSpawn: false);
+        PrimitiveObjectToy point = PrimitiveObjectToy.Create(networkSpawn: false);
         point.Type = PrimitiveType.Sphere;
         point.Flags = PrimitiveFlags.Visible;
         point.Position = position;

@@ -21,8 +21,5 @@ internal static class FpcFromClientMessagePatch
 [HarmonyPatch(typeof(FirstPersonMovementModule), nameof(FirstPersonMovementModule.ServerOverridePosition))]
 internal static class ServerOverridePositionPatch
 {
-    static void Postfix(FirstPersonMovementModule __instance)
-    {
-        AntiBigStepModule.OnPositionOverridden(__instance.Hub);
-    }
+    static void Postfix(FirstPersonMovementModule __instance) => AntiBigStepModule.OnPositionOverridden(__instance.Hub);
 }

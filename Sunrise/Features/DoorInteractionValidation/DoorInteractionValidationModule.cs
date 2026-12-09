@@ -16,6 +16,8 @@ internal class AntiDoorManipulatorModule : PluginModule
     static readonly AutoBenchmark LockerBenchmark = new("AntiDoorManipulatorModule.OnInteractingLocker");
     static readonly AutoBenchmark ElevatorBenchmark = new("AntiDoorManipulatorModule.OnInteractingElevator");
 
+    const float MaxInteractionDistance = StandardDistanceVerification.DefaultMaxDistance * 1.4f;
+
     protected override void OnEnabled()
     {
         if (!Config.Instance.DoorInteractionValidation)
@@ -83,19 +85,17 @@ internal class AntiDoorManipulatorModule : PluginModule
 
     static bool CanInteract(Player player, MonoBehaviour target, byte? colliderId = null)
     {
-        const float maxDistance = StandardDistanceVerification.DefaultMaxDistance * 1.4f;
-
         Ray ray = new(player.Camera.position, BacktrackHistory.Get(player).LatestForward);
 
         int mask = InteractionCoordinator.RaycastMask & ~(int)(Mask.PlayerObjects | Mask.PlayerHitbox);
 
-        bool isHitted = Physics.Raycast(ray, out RaycastHit hit, maxDistance, mask);
+        bool isHitted = Physics.Raycast(ray, out RaycastHit hit, MaxInteractionDistance, mask);
 
         InteractableCollider? collider = isHitted ? GetButton(hit) : null;
 
         bool isAllowed = collider != null && collider.Target == target && (!colliderId.HasValue || collider.ColliderId == colliderId);
 
-        if (!isAllowed && InteractionRaycast.TryGetNearbyHit(player, ray, maxDistance, mask, out RaycastHit nearby))
+        if (!isAllowed && InteractionRaycast.TryGetNearbyHit(player, ray, MaxInteractionDistance, mask, out RaycastHit nearby))
         {
             hit = nearby;
             isHitted = true;
@@ -107,7 +107,7 @@ internal class AntiDoorManipulatorModule : PluginModule
 
         if (Config.Instance.DebugPrimitives)
         {
-            Vector3 end = isHitted ? hit.point : ray.GetPoint(maxDistance);
+            Vector3 end = isHitted ? hit.point : ray.GetPoint(MaxInteractionDistance);
             Color color = (isAllowed ? Colors.Green : Colors.Red) * 50;
 
             Debug.DrawLine(ray.origin, end, color, 5f);
@@ -118,7 +118,7 @@ internal class AntiDoorManipulatorModule : PluginModule
 
         if (Config.Instance.Debug)
         {
-            string actual = isHitted ? $"{hit.collider.name} at {hit.distance:F2} m, target {collider?.Target}, ID {collider?.ColliderId}" : $"no hit within {maxDistance:F2} m";
+            string actual = isHitted ? $"{hit.collider.name} at {hit.distance:F2} m, target {collider?.Target}, ID {collider?.ColliderId}" : $"no hit within {MaxInteractionDistance:F2} m";
             Debug.Log($"Interaction blocked for {player.Nickname}. Expected {target}, ID {colliderId?.ToString() ?? "any"}. Ray hit: {actual}.");
         }
 
