@@ -81,17 +81,19 @@ internal class AntiBigStepModule : PluginModule
         Vector3 oldPosition = module.Position;
 
         float now = Time.time;
+        float rise = newPosition.y - data.Position.y;
+        float elapsed = now - data.Time;
 
-        if (!data.HasPosition || data.Waypoint != sync._position.WaypointId || now < data.IgnoreUntil)
-            return true;
+        bool skipCheck = !data.HasPosition || data.Waypoint != sync._position.WaypointId || now < data.IgnoreUntil;
 
         data.Position = newPosition;
         data.Time = now;
         data.Waypoint = sync._position.WaypointId;
         data.HasPosition = true;
 
-        float rise = newPosition.y - data.Position.y;
-        float elapsed = now - data.Time;
+        if (skipCheck)
+            return true;
+
         float verticalSpeed = module.Motor.MoveDirection.y;
         float upwardSpeed = Mathf.Max(module.JumpSpeed * module.Motor.JumpController.JumpMultiplier, verticalSpeed);
         float serverDifference = newPosition.y - oldPosition.y;
