@@ -125,9 +125,27 @@ Sunrise добавляет гибридную серверную проверк�
 
 # 🛠️ Установка
 
-Требуется [LabAPI](https://github.com/northwood-studios/LabAPI) 1.1.7 и Harmony 2.4.2.
-Поместите `Sunrise.dll` в папку сервера `LabAPI/plugins`, а `0Harmony.dll` — в `LabAPI/dependencies`.
-LabAPI уже встроен в выделенный сервер. Конфиг создаётся автоматически при первом запуске.
+1. Скачайте `Sunrise.dll` и `0Harmony.dll` из [последнего релиза Sunrise](https://github.com/ui2506/Sunrise/releases/latest).
+2. Поместите `Sunrise.dll` в `LabAPI/plugins/<port>/`, а `0Harmony.dll` в `LabAPI/dependencies/<port>/`. Вместо `<port>` подставьте порт сервера.
+3. Запустите сервер. При первой загрузке Sunrise LabAPI создаст файл конфигурации.
+
+Для работы Sunrise нужны LabAPI 1.1.7 и Harmony 2.4.2. LabAPI входит в поставку выделенного сервера. [Инструкция LabAPI](https://github.com/northwood-studios/LabAPI/wiki/Installing-Plugins)
+
+## Настройка плагина
+
+Все функции античита включены по умолчанию.
+
+1. Откройте `LabAPI/configs/<port>/Sunrise/config.yml`.
+2. В блоках нужных детектов настройте `detect_webhook` для отправки уведомлений в Discord и `detect_action` для выбора действия при срабатывании.
+3. Сохраните конфиг и перезапустите сервер.
+
+## Если снизился TPS сервера
+
+1. Установите `benchmark: true` в конфиге сервера с большим онлайном и перезапустите сервер.
+2. Дождитесь окончания и перезапуска раунда с большим числом игроков.
+3. Откройте файл логов сервера с расширением `.txt` в папке `LocalAdminLogs/<port>/`.
+4. Найдите запись `[AutoBenchmark] Average load over round`.
+5. Посмотрите, у каких функций самый высокий процент нагрузки, и решите, какие из них отключить.
 
 ---
 
