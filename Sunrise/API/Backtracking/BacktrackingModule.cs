@@ -26,7 +26,6 @@ internal class BacktrackingModule : PluginModule
         }
 
         Handlers.ServerEvents.RoundRestarted += OnReset;
-        Handlers.PlayerEvents.Left += OnPlayerLeft;
         Handlers.PlayerEvents.ChangedRole += OnChangedRole;
 
         base.OnEnabled();
@@ -35,17 +34,12 @@ internal class BacktrackingModule : PluginModule
     protected override void OnDisabled()
     {
         Handlers.ServerEvents.RoundRestarted -= OnReset;
-        Handlers.PlayerEvents.Left -= OnPlayerLeft;
         Handlers.PlayerEvents.ChangedRole -= OnChangedRole;
 
         base.OnDisabled();
     }
 
-    static void OnPlayerLeft(PlayerLeftEventArgs ev) => BacktrackHistory.Dictionary.Remove(ev.Player.ReferenceHub);
-    static void OnChangedRole(PlayerChangedRoleEventArgs ev) => BacktrackHistory.Dictionary.Remove(ev.Player.ReferenceHub);
+    protected override void OnReset() => BacktrackHistory.Dictionary.Clear();
 
-    protected override void OnReset()
-    {
-        BacktrackHistory.Dictionary.Clear();
-    }
+    static void OnChangedRole(PlayerChangedRoleEventArgs ev) => BacktrackHistory.Dictionary.Remove(ev.Player.ReferenceHub);
 }

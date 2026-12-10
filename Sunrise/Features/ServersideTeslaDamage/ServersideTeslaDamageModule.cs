@@ -1,7 +1,6 @@
 using LabApi.Events.Arguments.PlayerEvents;
-using PlayerStatsSystem;
-using System;
 using MEC;
+using PlayerStatsSystem;
 
 namespace Sunrise.Features.ServersideTeslaDamage;
 
@@ -38,23 +37,15 @@ internal class ServersideTeslaDamageModule : PluginModule
     protected override void OnReset()
     {
         Timing.KillCoroutines(ServersideTeslaHitreg.CoroutineTag);
+
         ServersideTeslaHitreg.Dictionary.Clear();
         ServersideTeslaHitreg.ShockedPlayers.Clear();
     }
 
     static void OnTeslaGateBursted(TeslaGate tesla)
     {
-        if (tesla == null)
-            return;
-
-        try
-        {
+        if (tesla != null)
             ServersideTeslaHitreg.Get(tesla).Burst();
-        }
-        catch (Exception e)
-        {
-            Log.Error($"Error in {nameof(ServersideTeslaDamageModule)}.{nameof(OnTeslaGateBursted)}: {e}");
-        }
     }
 
     static void OnPlayerHurt(PlayerHurtEventArgs ev)

@@ -77,5 +77,11 @@ internal class ServersideTeslaHitreg(TeslaGate tesla)
         _hitPlayers.Clear();
     }
 
-    internal static ServersideTeslaHitreg Get(TeslaGate tesla) => Dictionary.GetOrAdd(tesla, () => new(tesla));
+    internal static ServersideTeslaHitreg Get(TeslaGate tesla)
+    {
+        if (!Dictionary.TryGetValue(tesla, out ServersideTeslaHitreg hitreg))
+            Dictionary[tesla] = hitreg = new(tesla);
+
+        return hitreg;
+    }
 }

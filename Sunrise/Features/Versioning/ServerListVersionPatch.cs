@@ -1,9 +1,9 @@
 using HarmonyLib;
 
-namespace Sunrise.Features.ServerList;
+namespace Sunrise.Features.Versioning;
 
 [HarmonyPatch(typeof(ServerConsole), nameof(ServerConsole.RefreshServerNameSafe))]
-internal static class ServerListNamePatch
+internal static class ServerListVersionPatch
 {
     internal static string Tag = string.Empty;
 

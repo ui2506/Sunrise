@@ -33,7 +33,7 @@ namespace Sunrise.Features.AntiBigStep
             base.OnDisabled();
         }
 
-        void OnMapGenerated(MapGeneratedEventArgs ev)
+        static void OnMapGenerated(MapGeneratedEventArgs ev)
         {
             Positions.Clear();
 

@@ -6,11 +6,17 @@ namespace Sunrise.Utility;
 
 internal static class InteractionRaycast
 {
+    /// <summary>
+    ///     Delay relative to the player's ping.
+    /// </summary>
     internal static double GetLatency(Player player) =>
         LiteNetLib4MirrorServer.Peers.TryGetValue(player.ConnectionToClient.connectionId, out NetPeer peer)
             ? peer.Ping * 0.001 * player.ReferenceHub.searchCoordinator.serverDelayThreshold
             : 0d;
 
+    /// <summary>
+    ///     Creates a sphere that expands based on the player's ping and the server's TPS, in order to compensate for latency.
+    /// </summary>
     internal static bool TryGetNearbyHit(Player player, Ray ray, float distance, int mask, out RaycastHit hit)
     {
         hit = default;

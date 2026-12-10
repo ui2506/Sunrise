@@ -1,4 +1,5 @@
 using LabApi.Features.Wrappers;
+using PlayerRoles.FirstPersonControl;
 using MathExtensions = Sunrise.Utility.MathExtensions;
 
 namespace Sunrise.API.Backtracking;
@@ -6,7 +7,7 @@ namespace Sunrise.API.Backtracking;
 /// <summary>
 ///     Records a history of player's positions and rotations for later use.
 /// </summary>
-public class BacktrackHistory(Player player)
+public class BacktrackHistory(ReferenceHub hub)
 {
     const float AcceptedDistance = 0.02f;
     const float AcceptedAngle = 0.1f;
@@ -15,7 +16,7 @@ public class BacktrackHistory(Player player)
 
     public readonly CircularBuffer<BacktrackEntry> Entries = new(System.Math.Max(2, (int)(Config.Instance.AccountedLatencySeconds * 60)));
 
-    public Vector3 LatestForward => Entries.IsEmpty ? player.Camera.forward : Entries.Front().Rotation * Vector3.forward;
+    public Vector3 LatestForward => Entries.IsEmpty ? hub.PlayerCameraReference.forward : Entries.Front().Rotation * Vector3.forward;
 
     public void RecordEntry(Vector3 position, Quaternion rotation) => Entries.PushFront(new(position, rotation));
 
@@ -28,7 +29,19 @@ public class BacktrackHistory(Player player)
         if (Entries.IsEmpty)
             return;
 
-        Vector3 velocity = player.Velocity;
+        Vector3 velocity;
+        Vector3 position;
+
+        if (hub.roleManager.CurrentRole is IFpcRole fpcRole)
+        {
+            velocity = fpcRole.FpcModule.Motor.Velocity;
+            position = fpcRole.FpcModule.Position;
+        }
+        else
+        {
+            velocity = Vector3.zero;
+            position = hub.transform.position;
+        }
 
         float speed = velocity.magnitude;
         float forecastDistance = speed * Config.Instance.AccountedLatencySeconds;
@@ -36,14 +49,15 @@ public class BacktrackHistory(Player player)
         if (forecastDistance < AcceptedDistance)
             return;
 
+
         Vector3 direction = velocity / speed;
 
-        if (forecastDistance > 0.4f && Physics.Raycast(player.Position, direction, out RaycastHit hit, forecastDistance, (int)Mask.PlayerObstacles))
+        if (forecastDistance > 0.4f && Physics.Raycast(position, direction, out RaycastHit hit, forecastDistance, (int)Mask.PlayerObstacles))
             forecastDistance = hit.distance - 0.4f;
 
         forecastDistance = Mathf.Clamp01(forecastDistance);
 
-        Vector3 forecastPosition = player.Position + direction * forecastDistance;
+        Vector3 forecastPosition = position + direction * forecastDistance;
 
         BacktrackEntry forecastEntry = new(forecastPosition, Entries.Front().Rotation)
         {
@@ -58,10 +72,10 @@ public class BacktrackHistory(Player player)
     public BacktrackEntry GetClosest(BacktrackEntry claimed)
     {
         BacktrackEntry best = default;
-        var matchFlags = EntryMatchFlags.None;
+        EntryMatchFlags matchFlags = EntryMatchFlags.None;
 
-        var minSqrDistance = float.MaxValue;
-        var minAngle = float.MaxValue;
+        float minSqrDistance = float.MaxValue;
+        float minAngle = float.MaxValue;
 
         if (Entries.Size < 2)
             return default;
@@ -144,10 +158,7 @@ public class BacktrackHistory(Player player)
     public static BacktrackHistory Get(ReferenceHub hub)
     {
         if (!Dictionary.TryGetValue(hub, out BacktrackHistory history))
-        {
-            history = new(Player.Get(hub));
-            Dictionary.Add(hub, history);
-        }
+            Dictionary[hub] = history = new(hub);
 
         return history;
     }

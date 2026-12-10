@@ -1,5 +1,3 @@
-using LabApi.Events.Arguments.PlayerEvents;
-using NorthwoodLib.Pools;
 using Sunrise.API.Backtracking;
 using Sunrise.API.Detections;
 using Sunrise.API.Visibility;
@@ -10,8 +8,8 @@ using Sunrise.Features.DoorInteractionValidation;
 using Sunrise.Features.ExploitPatches;
 using Sunrise.Features.PickupValidation;
 using Sunrise.Features.ServersideTeslaDamage;
+using Sunrise.Features.Versioning;
 using System;
-using System.Text;
 
 namespace Sunrise.Utility;
 
@@ -32,59 +30,28 @@ public abstract class PluginModule
         new ServersideTeslaDamageModule(),
         new AntiDoorManipulatorModule(),
         new ExploitPatchesLoader(),
+        new UpdateCheckModule(),
     ];
 
-    private static Version? _version;
+    public bool IsEnabled { get; private set; }
+
+    public IReadOnlyList<PluginModule> ChildModules => SubModules;
 
     protected virtual List<PluginModule> SubModules { get; } = [];
-
-    public bool IsEnabled { get; private set; }
 
     public abstract string Name { get; }
     public virtual bool ShowName { get; } = true;
 
-    public static void EnableAll(Version version)
+    public static void EnableAll()
     {
         foreach (PluginModule module in Modules)
             module.Enable();
-
-        Handlers.PlayerEvents.Joined += OnJoined;
-
-        _version = version;
     }
 
     public static void DisableAll()
     {
         foreach (PluginModule module in Modules)
             module.Disable();
-
-        Handlers.PlayerEvents.Joined -= OnJoined;
-    }
-
-    static void OnJoined(PlayerJoinedEventArgs ev)
-    {
-        StringBuilder builder = StringBuilderPool.Shared.Rent();
-        builder.AppendLine($"Sunrise {_version}");
-        builder.AppendLine($"Active modules:");
-
-        foreach (PluginModule module in Modules)
-        {
-            if (!module.IsEnabled)
-                continue;
-
-            if (module.ShowName)
-                builder.AppendLine(module.Name);
-
-            foreach (PluginModule submodule in module.SubModules)
-            {
-                if (submodule.ShowName)
-                    builder.AppendLine(submodule.Name);
-            }
-        }
-
-        ev.Player.SendConsoleMessage(builder.ToString());
-
-        StringBuilderPool.Shared.Return(builder);
     }
 
     public void Enable()
