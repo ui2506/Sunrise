@@ -11,7 +11,7 @@ namespace Sunrise.Features.Versioning;
 
 internal sealed class UpdateCheckModule : PluginModule
 {
-    const string LatestReleaseUrl = "https://api.github.com/repos/ui2506/Sunrise/releases/latest";
+    public const string LatestReleaseUrl = "https://api.github.com/repos/ui2506/Sunrise/releases/latest";
     static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(10) };
 
     public static Version CurrentVersion { get; internal set; } = null!;

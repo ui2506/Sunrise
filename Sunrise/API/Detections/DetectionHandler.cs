@@ -1,5 +1,6 @@
 using LabApi.Events.Arguments.PlayerEvents;
 using LabApi.Features.Wrappers;
+using Sunrise.Features.Versioning;
 using System;
 using System.Linq;
 using System.Net.Http;
@@ -143,23 +144,35 @@ internal class DetectionHandler : PluginModule
 
         try
         {
+            List<object> embeds =
+            [
+                new
+                {
+                    title = $"{detection} detected",
+                    color,
+                    fields = new[]
+                    {
+                        new { name = "Target", value = target },
+                        new { name = "Details", value = string.IsNullOrEmpty(details) ? "-" : details },
+                        new { name = "Action", value = actionName },
+                    },
+                },
+            ];
+
+            if (UpdateCheckModule.LatestVersion > UpdateCheckModule.CurrentVersion)
+            {
+                embeds.Add(new
+                {
+                    title = "Warning",
+                    color = 0xff8300,
+                    description = $"**Sunrise {UpdateCheckModule.CurrentVersion} is no longer supported.**\nDownload Sunrise {UpdateCheckModule.LatestVersion} at {UpdateCheckModule.LatestReleaseUrl}",
+                });
+            }
+
             string json = Utf8Json.JsonSerializer.ToJsonString(new
             {
                 content = (string?)null,
-                embeds = new[]
-                {
-                    new
-                    {
-                        title = $"{detection} detected",
-                        color,
-                        fields = new[]
-                        {
-                            new { name = "Target", value = target },
-                            new { name = "Details", value = string.IsNullOrEmpty(details) ? "-" : details },
-                            new { name = "Action", value = actionName },
-                        },
-                    },
-                },
+                embeds,
                 attachments = Array.Empty<string>(),
                 allowed_mentions = new { parse = Array.Empty<string>() },
             });
