@@ -13,6 +13,12 @@ public sealed class Config
     [Description("Enables benchmarks to measure performance impact of various features on your server performance.")]
     public bool Benchmark { get; set; } = false;
 
+    [Description("Enables update checking and notifies when the plugin needs to be updated.")]
+    public bool CheckForUpdates { get; set; } = true;
+
+    [Description("Automatically updates the plugin when a new version is available. Requires check_for_updates to be enabled.")]
+    public bool AutoUpdate { get; set; } = true;
+
     [Description("The maximum latency for which the server has to account. Higher values give more authority to clients, lower values may decrease gameplay quality for players with higher latency.")]
     public float AccountedLatencySeconds { get; set; } = 0.3f;
 

@@ -1,6 +1,6 @@
 using HarmonyLib;
 using LabApi.Loader.Features.Plugins;
-using Sunrise.Features.ServerList;
+using Sunrise.Features.Versioning;
 using System;
 
 namespace Sunrise.EntryPoint;
@@ -17,11 +17,14 @@ public sealed class SunrisePlugin : Plugin<Config>
 
     public override void Enable()
     {
-        PluginModule.EnableAll(Version);
+        PluginModule.EnableAll();
         Handlers.ServerEvents.RoundRestarted += AutoBenchmark.OnRoundRestarted;
 
-        ServerListNamePatch.Tag = $" <color=#00000000><size=1>Sunrise {Version}</size></color>";
-        Harmony.CreateClassProcessor(typeof(ServerListNamePatch)).Patch();
+        ServerListVersionPatch.Tag = $" <color=#00000000><size=1>Sunrise {Version}</size></color>";
+        Harmony.CreateClassProcessor(typeof(ServerListVersionPatch)).Patch();
+
+        UpdateCheckModule.CurrentVersion = Version;
+        UpdateCheckModule.Path = FilePath;
     }
 
     public override void Disable()
