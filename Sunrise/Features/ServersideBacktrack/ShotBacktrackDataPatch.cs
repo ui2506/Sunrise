@@ -34,7 +34,7 @@ internal static class BacktrackOverridePatch
         Quaternion worldspaceRotation = wp.GetWorldspaceRotation(backtrackData.RelativeOwnerRotation);
         BacktrackEntry ownerClaimed = new(worldspacePosition, worldspaceRotation);
 
-        if (Config.Instance.Debug) // The red line shows the claimed position
+        if (Config.Instance.DebugPrimitives) // The red line shows the claimed position
         {
             Vector3 origin = ownerClaimed.Position + (player.Camera.position - player.Position);
             Debug.DrawLine(origin, origin + ownerClaimed.Rotation * Vector3.forward * 100f, Colors.Red * 50, 15);
