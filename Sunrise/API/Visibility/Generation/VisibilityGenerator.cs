@@ -21,7 +21,10 @@ internal static class VisibilityGenerator
 
     static void IncludeRoom(HashSet<Vector3Int> visibleCoords, Room room)
     {
-        visibleCoords.Add(room.Base.MainCoords);
+        if (room.Base.MainCoords is not Vector3Int coords)
+            return;
+
+        visibleCoords.Add(coords);
 
         if (RoomVisibilityConfig.DiagonalVisibilityRooms.Contains(room.Name)
             || RoomVisibilityConfig.GetVariant(room) is "HCZ_Corner_Deep" or "HCZ_Intersection_Junk")
@@ -53,11 +56,13 @@ internal static class VisibilityGenerator
 
     static void ProcessNearestRooms(Room room, HashSet<Vector3Int> visibleCoords)
     {
-        foreach (RoomIdentifier identifier in room.ConnectedRooms)
+        foreach (RoomIdentifier identifier in room.Base.ConnectedRooms)
         {
+            if (identifier.MainCoords is not Vector3Int nearestRoomCoords)
+                continue;
+
             Room nearestRoom = Room.Get(identifier);
             IncludeRoom(visibleCoords, nearestRoom);
-            Vector3Int nearestRoomCoords = RoomUtils.PositionToCoords(nearestRoom.Position);
             Vector3Int direction = RoomUtils.PositionToCoords(room.Position) - nearestRoomCoords;
             if (direction.sqrMagnitude == 1)
                 RoomDirectionHelper.IncludeDirection(nearestRoomCoords, direction, true, visibleCoords);

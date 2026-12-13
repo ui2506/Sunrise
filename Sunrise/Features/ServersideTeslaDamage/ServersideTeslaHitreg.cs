@@ -71,7 +71,7 @@ internal class ServersideTeslaHitreg(TeslaGate tesla)
             if (ShockedPlayers.TryGetValue(player, out float shockTime) && Time.time - shockTime < ShockDuration)
                 continue;
 
-            TeslaGateController.ServerReceiveMessage(player.Connection, new(tesla));
+            TeslaGateController.ServerReceiveMessage(player.Connection, new(tesla, TeslaGate.TriggerReason.Custom));
         }
 
         _hitPlayers.Clear();

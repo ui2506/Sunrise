@@ -11,7 +11,7 @@ internal static class InteractionRaycast
     /// </summary>
     internal static double GetLatency(Player player) =>
         LiteNetLib4MirrorServer.Peers.TryGetValue(player.ConnectionToClient.connectionId, out NetPeer peer)
-            ? peer.Ping * 0.001 * player.ReferenceHub.searchCoordinator.serverDelayThreshold
+            ? peer.Ping * 0.001 * player.ReferenceHub.searchCoordinator._serverDelayThreshold
             : 0d;
 
     /// <summary>

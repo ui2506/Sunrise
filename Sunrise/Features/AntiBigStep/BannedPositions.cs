@@ -11,7 +11,6 @@ namespace Sunrise.Features.AntiBigStep
 
         static readonly Dictionary<RoomName, Vector3[]> RoomBannedStaticPositions = new()
         {
-            { RoomName.Outside, [new(20, -7, -36), new(11, 7, -13)] },
             { RoomName.HczMicroHID, [new(3, 5, 5)] },
             { RoomName.HczTestroom, [new(0, 5, 5), new(3, 5, 5), new(-3, 5, 5)] },
             { RoomName.HczWarhead, [new(35, -71, 0), new(24, -71, 0)] },

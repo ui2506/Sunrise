@@ -48,10 +48,10 @@ internal static class RoomDirectionHelper
         Vector3Int previousCoords = startCoords;
         
         while (RoomIdentifier.RoomsByCoords.TryGetValue(currentCoords, out RoomIdentifier? identifier)
-            && Room.Get(identifier) is Room room
+            && identifier.MainCoords is Vector3Int coords
             && (RoomConnectionChecker.AreConnected(previousCoords, currentCoords) || knownConnected))
         {
-            visibleCoords.Add(room.Base.MainCoords);
+            visibleCoords.Add(coords);
             previousCoords = currentCoords;
             currentCoords += direction;
             knownConnected = false; // Only first room is guaranteed when direction is known
