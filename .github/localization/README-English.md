@@ -39,8 +39,8 @@ ensuring that only legitimate shots, based on real past positions and rotations,
 In the base game, the server sends data about players from 36 meters away, regardless of walls or room boundaries.
 Sunrise significantly limits this by introducing a visibility system based on room layouts.
 
-The server now only shares player data if the observer's current room can "see" the target's room (e.g., through connected doors or open spaces).
-This effectively prevents wallhack from spotting players across the map.
+Inside the facility, the server checks whether the target's room is visible from the observer's room, for example through an open passage.
+In 15.0 Beta, Surface rooms sit outside the room grid, so the room visibility map does not apply there. When enabled, `RaycastAntiWallhack` checks line of sight between players on the Surface.
 
 Edge cases like SCP abilities (e.g., SCP-049's sense, enraged SCP-096's targets, or SCP-939's hearing) and sound/light cues are respected to preserve vanilla gameplay mechanics.
 
@@ -80,7 +80,8 @@ The `PickupValidation` module validates pickups in two ways:
 
 The `AntiBigStep` module monitors client movement packets for sudden upward displacement that exceeds legitimate jump/movement velocity (while ignoring elevators, noclip, recent role spawns, and server position overrides).
 
-When suspicious upward movement is detected, it is checked against known unreachable spots (`BannedPositions`), including Light Containment Zone corridor ceilings (above 3.2m) and mapped spots in `Outside`, `HczMicroHID`, `HczTestroom`, `HczWarhead`, and `HCZ_Intersection_Junk`:
+When the module detects suspicious upward movement, it checks the new position against known unreachable spots (`BannedPositions`). These include Light Containment Zone corridor ceilings (above 3.2m) and mapped spots in `HczMicroHID`, `HczTestroom`, `HczWarhead`, and `HCZ_Intersection_Junk`.
+
 - **Confirmed (`BigStep`):** If the new position falls inside a banned spot, the action configured in `AntiBigStepDetectConfig` is applied immediately.
 - **Unconfirmed (`Possible BigStep`):** The player is rubberbanded back to the server position and logged as a warning (which counts toward `MaxWarnCount`).
 

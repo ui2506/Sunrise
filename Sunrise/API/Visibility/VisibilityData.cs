@@ -29,8 +29,8 @@ public class VisibilityData
     public HashSet<Vector3Int> VisibleCoords { get; } = [];
 
     public bool IsVisible(Player player) => player is not { IsDestroyed: false } || IsVisible(GetRoom(player.Position));
-    public bool IsVisible(Room? room) => TargetRoom.Base.MainCoords is null
-        || room?.Base.MainCoords is not Vector3Int coords || VisibleCoords.Contains(coords);
+    public bool IsVisible(Room? room) => TargetRoom.Base.GetGridCoords() is null
+        || room?.Base.GetGridCoords() is not Vector3Int coords || VisibleCoords.Contains(coords);
 
     internal static float GetRangeSquared(Vector3 observerPosition) => GetRoom(observerPosition)?.Zone == FacilityZone.Surface ? 50f * 50f : 30f * 30f;
 
@@ -50,9 +50,6 @@ public class VisibilityData
     void InitializeVisibilityData()
     {
         using var measurement = Benchmark.Start();
-
-        if (TargetRoom.Base.MainCoords is null)
-            return;
 
         VisibilityGenerator.AddRoomAndNeighbors(VisibleCoords, TargetRoom);
         Debug.Log($"Generated visibility data for room {TargetRoom.Name}. Total visible coords: {VisibleCoords.Count}");
