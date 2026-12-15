@@ -14,53 +14,41 @@ internal static class VisibilityGenerator
         if (visibleCoords is null)
             throw new ArgumentNullException(nameof(visibleCoords));
 
-        IncludeRoom(visibleCoords, room);
-        ProcessRoomDirections(visibleCoords, room);
-        ProcessNearestRooms(room, visibleCoords);
-    }
+        if (room.Base.GetGridCoords() is not Vector3Int roomCoords)
+            return;
 
-    static void IncludeRoom(HashSet<Vector3Int> visibleCoords, Room room)
-    {
-        visibleCoords.Add(room.Base.MainCoords);
+        visibleCoords.Add(roomCoords);
 
-        if (RoomVisibilityConfig.DiagonalVisibilityRooms.Contains(room.Name)
-            || RoomVisibilityConfig.GetVariant(room) is "HCZ_Corner_Deep" or "HCZ_Intersection_Junk")
-        {
-            AddDiagonalNeighbors(visibleCoords, room);
-        }
-    }
-
-    static void AddDiagonalNeighbors(HashSet<Vector3Int> visibleCoords, Room room)
-    {
-        Vector3Int coords = RoomUtils.PositionToCoords(room.Position);
-
-        foreach (Vector3Int direction in RoomDirectionHelper.GetSearchDirections(room, out _))
-        {
-            visibleCoords.Add(coords + direction);
-        }
-    }
-
-    static void ProcessRoomDirections(HashSet<Vector3Int> visibleCoords, Room room)
-    {
-        Vector3Int roomCoords = RoomUtils.PositionToCoords(room.Position);
         Vector3Int[] directions = RoomDirectionHelper.GetSearchDirections(room, out bool known);
 
         foreach (Vector3Int direction in directions)
-        {
             RoomDirectionHelper.IncludeDirection(roomCoords, direction, known, visibleCoords);
+
+        foreach (RoomIdentifier identifier in room.Base.ConnectedRooms)
+        {
+            if (identifier.GetGridCoords() is not Vector3Int nearestRoomCoords)
+                continue;
+
+            visibleCoords.Add(nearestRoomCoords);
+
+            Room nearestRoom = Room.Get(identifier);
+
+            if (RoomVisibilityConfig.HasDiagonalVisibility(nearestRoom))
+                AddDiagonalNeighbors(visibleCoords, nearestRoom, nearestRoomCoords);
+
+            Vector3Int direction = roomCoords - nearestRoomCoords;
+
+            if (direction.sqrMagnitude == 1)
+                RoomDirectionHelper.IncludeDirection(nearestRoomCoords, direction, true, visibleCoords);
         }
     }
 
-    static void ProcessNearestRooms(Room room, HashSet<Vector3Int> visibleCoords)
+    static void AddDiagonalNeighbors(HashSet<Vector3Int> visibleCoords, Room neighbor, Vector3Int neighborCoords)
     {
-        foreach (RoomIdentifier identifier in room.ConnectedRooms)
+        foreach (Vector3Int exit in RoomDirectionHelper.GetSearchDirections(neighbor, out _))
         {
-            Room nearestRoom = Room.Get(identifier);
-            IncludeRoom(visibleCoords, nearestRoom);
-            Vector3Int nearestRoomCoords = RoomUtils.PositionToCoords(nearestRoom.Position);
-            Vector3Int direction = RoomUtils.PositionToCoords(room.Position) - nearestRoomCoords;
-            if (direction.sqrMagnitude == 1)
-                RoomDirectionHelper.IncludeDirection(nearestRoomCoords, direction, true, visibleCoords);
+            if (RoomDirectionHelper.GetRoomCoords(neighborCoords + exit) is Vector3Int coords)
+                visibleCoords.Add(coords);
         }
     }
 }

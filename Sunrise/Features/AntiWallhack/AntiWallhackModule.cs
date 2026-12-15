@@ -1,7 +1,6 @@
 using LabApi.Events.Arguments.PlayerEvents;
 using LabApi.Features.Extensions;
 using LabApi.Features.Wrappers;
-using NorthwoodLib.Pools;
 using PlayerRoles;
 using Sunrise.Features.AntiWallHack.PickupAntiWallHack;
 using Sunrise.Features.AntiWallHack.PlayerAntiWallHack;
@@ -62,12 +61,8 @@ internal class AntiWallHackModule : PluginModule
         Vector3 position = ev.Player.Position;
         DeathPositions[ev.Player] = position;
 
-        List<Player> spectators = ev.Player.CurrentSpectators;
-
-        foreach (Player spectator in spectators)
+        foreach (Player spectator in ev.Player.CurrentSpectators)
             DeathPositions[spectator] = position;
-
-        ListPool<Player>.Shared.Return(spectators);
     }
 
     static void OnLeft(PlayerLeftEventArgs ev) => DeathPositions.Remove(ev.Player);

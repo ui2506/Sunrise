@@ -1,6 +1,6 @@
 using LabApi.Events.Arguments.PlayerEvents;
 using MEC;
-using PlayerStatsSystem;
+using _Scripts.Multiplayer_Core.PlayerStats;
 
 namespace Sunrise.Features.ServersideTeslaDamage;
 
@@ -50,7 +50,7 @@ internal class ServersideTeslaDamageModule : PluginModule
 
     static void OnPlayerHurt(PlayerHurtEventArgs ev)
     {
-        if (ev.DamageHandler is UniversalDamageHandler uni && uni.TranslationId == DeathTranslations.Tesla.Id)
+        if (ev.DamageHandler is TeslaDamageHandler)
             ServersideTeslaHitreg.ShockedPlayers[ev.Player] = Time.time;
     }
 }

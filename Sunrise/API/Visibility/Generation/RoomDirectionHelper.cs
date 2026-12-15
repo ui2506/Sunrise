@@ -9,20 +9,11 @@ internal static class RoomDirectionHelper
 {
     internal static Vector3Int[] GetSearchDirections(Room room, out bool known)
     {
-        if (RoomVisibilityConfig.KnownDirectionsRooms.TryGetValue(room.Name, out Vector3Int[]? directions))
-        {
-            known = true;
-            return ApplyRoomRotation(directions, room.Rotation);
-        }
+        Vector3Int[]? directions = RoomVisibilityConfig.GetLocalDirections(room);
 
-        if (RoomVisibilityConfig.KnownVariantDirections.TryGetValue(RoomVisibilityConfig.GetVariant(room), out directions))
-        {
-            known = true;
-            return ApplyRoomRotation(directions, room.Rotation);
-        }
+        known = directions != null;
 
-        known = false;
-        return RoomVisibilityConfig.DefaultDirections;
+        return directions == null ? RoomVisibilityConfig.DefaultDirections : ApplyRoomRotation(directions, room.Rotation);
     }
 
     static Vector3Int[] ApplyRoomRotation(Vector3Int[] directions, Quaternion rotation)
@@ -39,6 +30,9 @@ internal static class RoomDirectionHelper
         }).ToArray();
     }
 
+    internal static Vector3Int? GetRoomCoords(Vector3Int cell) =>
+        RoomIdentifier.RoomsByCoords.TryGetValue(cell, out var room) ? room.GetGridCoords() : null;
+
     internal static void IncludeDirection(Vector3Int startCoords, Vector3Int direction, bool knownConnected, HashSet<Vector3Int> visibleCoords)
     {
         if (direction.sqrMagnitude != 1)
@@ -46,12 +40,10 @@ internal static class RoomDirectionHelper
 
         Vector3Int currentCoords = startCoords + direction;
         Vector3Int previousCoords = startCoords;
-        
-        while (RoomIdentifier.RoomsByCoords.TryGetValue(currentCoords, out RoomIdentifier? identifier)
-            && Room.Get(identifier) is Room room
-            && (RoomConnectionChecker.AreConnected(previousCoords, currentCoords) || knownConnected))
+
+        while (GetRoomCoords(currentCoords) is Vector3Int coords && (knownConnected || RoomConnectionChecker.AreConnected(previousCoords, currentCoords)))
         {
-            visibleCoords.Add(room.Base.MainCoords);
+            visibleCoords.Add(coords);
             previousCoords = currentCoords;
             currentCoords += direction;
             knownConnected = false; // Only first room is guaranteed when direction is known

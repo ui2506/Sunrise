@@ -9,7 +9,7 @@ namespace Sunrise.API.Visibility;
 public class VisibilityData
 {
     static readonly AutoBenchmark Benchmark = new("VisibilityData.InitializeVisibilityData");
-    static readonly Dictionary<Vector3Int, VisibilityData> Cache = [];
+    static readonly Dictionary<Room, VisibilityData> Cache = [];
     static readonly Dictionary<Vector3, Room?> Rooms = [];
     static int roomFrame = -1;
 
@@ -29,7 +29,8 @@ public class VisibilityData
     public HashSet<Vector3Int> VisibleCoords { get; } = [];
 
     public bool IsVisible(Player player) => player is not { IsDestroyed: false } || IsVisible(GetRoom(player.Position));
-    public bool IsVisible(Room? room) => room?.Base is not RoomIdentifier identifier || VisibleCoords.Contains(identifier.MainCoords);
+    public bool IsVisible(Room? room) => TargetRoom.Base.GetGridCoords() is null
+        || room?.Base.GetGridCoords() is not Vector3Int coords || VisibleCoords.Contains(coords);
 
     internal static float GetRangeSquared(Vector3 observerPosition) => GetRoom(observerPosition)?.Zone == FacilityZone.Surface ? 50f * 50f : 30f * 30f;
 
@@ -40,7 +41,7 @@ public class VisibilityData
     {
         int mask = VisionInformation.VisionLayerMask;
 
-        if (observer != null && target != null && (observer == target || observer.ConnectedRooms.Contains(target.Base)))
+        if (observer != null && target != null && (observer == target || observer.Base.ConnectedRooms.Contains(target.Base)))
             mask &= ~(int)Mask.Doors;
 
         return mask;
@@ -92,12 +93,10 @@ public class VisibilityData
         if (room is null)
             throw new ArgumentNullException(nameof(room));
 
-        Vector3Int coords = room.Base.MainCoords;
-
-        if (!Cache.TryGetValue(coords, out VisibilityData? data))
+        if (!Cache.TryGetValue(room, out VisibilityData? data))
         {
             data = new(room);
-            Cache[room.Base.MainCoords] = data;
+            Cache[room] = data;
         }
 
         if (Config.Instance.DebugPrimitives && allowDebug)
