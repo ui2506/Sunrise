@@ -1,3 +1,4 @@
+using CustomPlayerEffects;
 using LabApi.Events.Arguments.PlayerEvents;
 using NorthwoodLib.Pools;
 using System;
@@ -157,6 +158,9 @@ internal sealed class UpdateCheckModule : PluginModule
             Dictionary<string, object> release = JsonSerializer.Deserialize<Dictionary<string, object>>(json);
 
             if (!release.TryGetValue("tag_name", out object? tag) || tag is not string tagName || !Version.TryParse(tagName.TrimStart('v', 'V'), out var latestVersion))
+                return;
+
+            if (latestVersion.Major != CurrentVersion.Major)
                 return;
 
             LatestVersion = latestVersion;
