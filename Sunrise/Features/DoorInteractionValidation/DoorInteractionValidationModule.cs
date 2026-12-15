@@ -3,7 +3,9 @@ using Interactables.Verification;
 using LabApi.Events.Arguments.PlayerEvents;
 using LabApi.Features.Enums;
 using LabApi.Features.Wrappers;
+using PlayerRoles;
 using PlayerRoles.FirstPersonControl;
+using PlayerRoles.PlayableScps.Scp953;
 using Sunrise.API.Backtracking;
 
 namespace Sunrise.Features.DoorInteractionValidation;
@@ -85,7 +87,7 @@ internal class AntiDoorManipulatorModule : PluginModule
 
     static bool CanInteract(Player player, MonoBehaviour target, byte? colliderId = null)
     {
-        Ray ray = new(player.Camera.position, BacktrackHistory.Get(player).LatestForward);
+        Ray ray = new(InteractionRaycast.GetCameraPosition(player), BacktrackHistory.Get(player).LatestForward);
 
         int mask = InteractionCoordinator.RaycastMask & ~(int)(Mask.PlayerObjects | Mask.PlayerHitbox);
 

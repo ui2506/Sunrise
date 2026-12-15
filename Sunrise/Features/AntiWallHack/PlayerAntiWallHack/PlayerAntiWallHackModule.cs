@@ -1,3 +1,4 @@
+using Effects.Outlines;
 using HarmonyLib;
 using InventorySystem.Items;
 using LabApi.Events.Arguments.PlayerEvents;
@@ -166,6 +167,7 @@ internal class PlayerAntiWallHackModule : PluginModule
     {
         Room? observerRoom;
         Room? targetRoom;
+
         float now;
 
         using (PlayerBenchmark.Start())
@@ -185,6 +187,9 @@ internal class PlayerAntiWallHackModule : PluginModule
                 return false;
 
             if (targetState.BypassUntil > now)
+                return true;
+
+            if (observer.ReferenceHub.CanSeeAnyOutline(target.ReferenceHub))
                 return true;
 
             if (ForcedVisibilityHelper.IsExceptionalObserver(observerRole, target))

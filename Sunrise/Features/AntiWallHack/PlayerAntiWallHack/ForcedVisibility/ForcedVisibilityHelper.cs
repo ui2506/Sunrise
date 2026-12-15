@@ -8,6 +8,8 @@ using PlayerRoles.PlayableScps.Scp106;
 using PlayerRoles.PlayableScps.Scp173;
 using PlayerRoles.PlayableScps.Scp939;
 using PlayerRoles.PlayableScps.Scp939.Mimicry;
+using PlayerRoles.PlayableScps.Scp953;
+using PlayerRoles.PlayableScps.Scp953.Disguises;
 using PlayerRoles.Subroutines;
 using System.Diagnostics.CodeAnalysis;
 
@@ -46,6 +48,7 @@ internal static class ForcedVisibilityHelper
 
     public static float GetForcedVisibility(Player player, IFpcRole role, Item? currentItem) => role switch
     {
+        Scp953Role scp953 => Get953Visibility(player, scp953, currentItem),
         Scp939Role scp939 => Get939Visibility(scp939),
         Scp096Role scp096 => Get096Visibility(scp096),
         Scp106Role scp106 => Get106Visibility(scp106),
@@ -55,25 +58,58 @@ internal static class ForcedVisibilityHelper
         _ => 12,
     };
 
-    static float Get939Visibility(Scp939Role scp939)
+    static float Get953Visibility(Player player, Scp953Role scp953, Item? currentItem)
+    {
+        if (!scp953.FullyDisguised || scp953.TargetDisguiseSafe is not Scp953RoleDisguise disguise)
+            return 35;
+
+        // The disguise supplies the role type. Movement and inventory still belong to SCP-953.
+        switch (disguise.TargetRole)
+        {
+            case RoleTypeId.Scp049:
+            case RoleTypeId.Scp0492:
+            case RoleTypeId.Scp173:
+                return 100;
+
+            case RoleTypeId.Scp096:
+                return 55;
+
+            case RoleTypeId.Scp106:
+                return Get106Visibility(scp953);
+
+            case RoleTypeId.Scp939:
+                return Get939Visibility(scp953);
+
+            default:
+                return disguise.TargetRole.IsHuman() 
+                    ? GetHumanVisibility(player, scp953, currentItem) 
+                    : 12;
+        }
+    }
+
+    static float Get939Visibility(IFpcRole role)
     {
         // breathe - 15
         // breathe when lunging - 7
         // jump 30
         // sprint >50
 
-        float result = GetMovementInfo(scp939, out bool isJumping) switch
-        {
-            MovementState.Sprinting => 100,
-            _ => SubroutineCache<Scp939FocusAbility>.Get(scp939) is { TargetState: true } ? 7f : 15f,
-        };
+        if (GetMovementInfo(role, out bool isJumping) == MovementState.Sprinting)
+            return 100;
 
         if (isJumping)
-            result = Mathf.Max(result, 30);
-        else if (SubroutineCache<EnvironmentalMimicry>.Get(scp939) is { Cooldown.IsReady: false })
-            result = Mathf.Max(result, 30);
+            return 30;
 
-        return result;
+        if (role is Scp939Role scp939)
+        {
+            if (SubroutineCache<EnvironmentalMimicry>.Get(scp939) is { Cooldown.IsReady: false })
+                return 30;
+
+            if (SubroutineCache<Scp939FocusAbility>.Get(scp939) is { TargetState: true })
+                return 7;
+        }
+
+        return 15;
     }
 
     static float Get096Visibility(Scp096Role scp096)
@@ -87,13 +123,13 @@ internal static class ForcedVisibilityHelper
         return 55;
     }
 
-    static float Get106Visibility(Scp106Role scp106)
+    static float Get106Visibility(IFpcRole role)
     {
         // breathe - 7
         // move - 33
         // jump - 33
 
-        float result = GetMovementInfo(scp106, out bool isJumping) switch
+        float result = GetMovementInfo(role, out bool isJumping) switch
         {
             MovementState.Walking => 33,
             _ => 7,
@@ -105,9 +141,9 @@ internal static class ForcedVisibilityHelper
         return result;
     }
 
-    static float GetHumanVisibility(Player player, HumanRole humanRole, Item? currentItem)
+    static float GetHumanVisibility(Player player, IFpcRole role, Item? currentItem)
     {
-        float result = GetMovementInfo(humanRole, out bool isJumping) switch
+        float result = GetMovementInfo(role, out bool isJumping) switch
         {
             MovementState.Sprinting => 16,
             MovementState.Walking => 8,
