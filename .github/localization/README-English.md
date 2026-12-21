@@ -106,12 +106,16 @@ Sunrise adds a hybrid server-side system. The plugin simulates Tesla Gate bursts
 tracking players in the shock area while the server-side burst is active. After a short delay, it verifies if players reported the damage as expected.
 If a player did not report the damage, the server forces Tesla damage to be applied.
 
-## 🚪 Interaction Validation (Doors, Lockers & Elevators)
+## 🚪 Interaction Validation (Doors, Lockers, Elevators & Handcuffs)
 
-> Prevents cheaters from interacting with doors, lockers, or elevator panels without looking at them.
+> Blocks attempts to handcuff players through walls or use doors, lockers and elevator panels without looking at them.
 
-By default, the server only performs basic distance/line-of-sight verification for interactions.
-`DoorInteractionValidation` casts a ray from the player's camera along their latest recorded look direction (with a latency- and TPS-compensated fallback) to verify they are actually looking at the door button, locker compartment, or elevator panel they interact with.
+Both settings are enabled by default and can be changed independently.
+
+- `DoorInteractionValidation` checks that the player is looking at the selected door button, locker compartment or elevator panel.
+- `HandCuffValidation` checks that the player has a clear line of sight to the person they are handcuffing.
+
+Sunrise casts a ray from the player's camera along their latest recorded look direction. To account for high ping or low server TPS, Sunrise can check a nearby point. A second ray must reach the same collider without hitting an obstacle first.
 
 ## 🚨 Detections, Warnings & Reporting
 

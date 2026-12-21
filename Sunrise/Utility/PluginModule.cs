@@ -4,12 +4,11 @@ using Sunrise.API.Visibility;
 using Sunrise.Features.AntiBigStep;
 using Sunrise.Features.AntiNoRecoil;
 using Sunrise.Features.AntiWallHack;
-using Sunrise.Features.DoorInteractionValidation;
 using Sunrise.Features.ExploitPatches;
+using Sunrise.Features.InteractionValidation;
 using Sunrise.Features.PickupValidation;
 using Sunrise.Features.ServersideTeslaDamage;
 using Sunrise.Features.Versioning;
-using System;
 
 namespace Sunrise.Utility;
 
@@ -28,7 +27,7 @@ public abstract class PluginModule
         new AntiNoRecoilModule(),
         new PickupValidationModule(),
         new ServersideTeslaDamageModule(),
-        new AntiDoorManipulatorModule(),
+        new InteractionValidationModule(),
         new ExploitPatchesLoader(),
         new UpdateCheckModule(),
     ];

@@ -14,12 +14,14 @@ internal class BacktrackingModule : PluginModule
 
     protected override void OnEnabled()
     {
-        if (!Config.Instance.ServersideBacktrack && !Config.Instance.PickupValidation && !Config.Instance.DoorInteractionValidation && !Config.Instance.AntiNoRecoil)
+        Config config = Config.Instance;
+
+        if (!config.ServersideBacktrack && !config.PickupValidation && !config.AntiNoRecoil && !config.DoorInteractionValidation && !config.HandCuffValidation)
             return;
 
         SunrisePlugin.Harmony.CreateClassProcessor(typeof(FpcMouseLookPatch)).Patch();
 
-        if (Config.Instance.ServersideBacktrack)
+        if (config.ServersideBacktrack)
         {
             SunrisePlugin.Harmony.CreateClassProcessor(typeof(BacktrackOverridePatch)).Patch();
             //SunrisePlugin.Harmony.CreateClassProcessor(typeof(Scp096TrackerPatch)).Patch();
