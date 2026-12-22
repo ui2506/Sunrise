@@ -19,7 +19,8 @@ Created to prevent common exploits and add server authority where the base game 
 - Wallhack / ESP for players, spectators & pickups (Room & Raycast Anti-Wallhack)
 - Picking up items through walls and FastPickup (Pickup Validation)
 - Tesla Gate damage bypass (Server-Side Tesla Damage)
-- Door, locker & elevator manipulation without looking (Interaction Validation)
+- Door, locker & elevator manipulation without looking (`DoorInteractionValidation`)
+- Handcuffing players through walls (`HandCuffValidation`)
 - SCP-3114 item use & handcuffed inventory exploits
 
 **Detected (with configurable warnings, actions, staff reports & Discord webhooks):**

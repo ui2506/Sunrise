@@ -1,13 +1,57 @@
+﻿using Interactables.Verification;
 using LabApi.Features.Wrappers;
 using LiteNetLib;
 using Mirror.LiteNetLib4Mirror;
 using PlayerRoles;
 using PlayerRoles.PlayableScps.Scp953;
+using Sunrise.API.Backtracking;
+using System;
 
-namespace Sunrise.Utility;
+namespace Sunrise.Features.InteractionValidation;
 
-internal static class InteractionRaycast
+internal class InteractionValidationModule : PluginModule
 {
+    public override string Name { get; } = "InteractionValidationModule";
+    public override bool ShowName { get; } = false;
+
+    protected override List<PluginModule> SubModules { get; } =
+    [
+        new AntiDoorManipulatorModule(),
+        new HandCuffValidationModule(),
+    ];
+
+    const float MaxInteractionDistance = StandardDistanceVerification.DefaultMaxDistance * 1.4f;
+
+    internal static bool CanInteract<T>(Player player, T target, int mask, Func<RaycastHit, T, bool> matches, float distance = MaxInteractionDistance)
+    {
+        Ray ray = new(GetCameraPosition(player), BacktrackHistory.Get(player).LatestForward);
+
+        bool hasHit = Physics.Raycast(ray, out RaycastHit hit, distance, mask);
+        bool allowed = hasHit && matches(hit, target);
+
+        if (!allowed && TryGetNearbyHit(player, ray, distance, mask, out RaycastHit nearby))
+        {
+            hit = nearby;
+            hasHit = true;
+            allowed = matches(hit, target);
+            Debug.DrawPoint(hit.point, (allowed ? Colors.Green : Colors.Red) * 50, 5f);
+        }
+
+        if (Config.Instance.DebugPrimitives)
+        {
+            Vector3 end = hasHit ? hit.point : ray.GetPoint(distance);
+            Debug.DrawLine(ray.origin, end, (allowed ? Colors.Green : Colors.Red) * 50, 5f);
+        }
+
+        if (!allowed && Config.Instance.Debug)
+        {
+            string actual = hasHit ? $"{hit.collider.name} at {hit.distance:F2} m" : $"no hit within {distance:F2} m";
+            Debug.Log($"Interaction blocked for {player.Nickname}. Expected {target}. Ray hit: {actual}.");
+        }
+
+        return allowed;
+    }
+
     /// <summary>
     ///     Delay relative to the player's ping.
     /// </summary>
@@ -35,13 +79,14 @@ internal static class InteractionRaycast
         if (nearby.distance <= 0f || direction.sqrMagnitude > distance * distance)
             return false;
 
+        // A sphere can reach around a corner. Require a clear ray to the same collider.
         return Physics.Raycast(ray.origin, direction, out hit, distance, mask) && hit.collider == nearby.collider;
     }
 
     /// <summary>
     ///     Returns the camera position.
     /// </summary>
-    internal static Vector3 GetCameraPosition(Player player)
+    static Vector3 GetCameraPosition(Player player)
     {
         Vector3 position = player.Camera.position;
 

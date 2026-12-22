@@ -3,6 +3,7 @@ using LabApi.Events.Arguments.Interfaces;
 using LabApi.Events.Arguments.PlayerEvents;
 using LabApi.Features.Wrappers;
 using Sunrise.API.Backtracking;
+using Sunrise.Features.InteractionValidation;
 
 namespace Sunrise.Features.PickupValidation;
 
@@ -53,7 +54,7 @@ internal static class PickupValidator
         float elapsed = Time.time - search.StartTime;
         float earlyBy = search.Duration - elapsed;
 
-        double latencyAllowance = InteractionRaycast.GetLatency(ev.Player);
+        double latencyAllowance = InteractionValidationModule.GetLatency(ev.Player);
         double excess = earlyBy - latencyAllowance;
 
         if (excess > 0.1f)
@@ -80,7 +81,7 @@ internal static class PickupValidator
         const int mask = (int)(Mask.HitregObstacles | Mask.Pickups);
         if (!Physics.Raycast(ray, out RaycastHit hit, 3f, mask) || hit.collider.GetComponentInParent<ItemPickupBase>() != pickup.Base)
         {
-            if (!InteractionRaycast.TryGetNearbyHit(player, ray, 3f, mask, out hit) || hit.collider.GetComponentInParent<ItemPickupBase>() != pickup.Base)
+            if (!InteractionValidationModule.TryGetNearbyHit(player, ray, 3f, mask, out hit) || hit.collider.GetComponentInParent<ItemPickupBase>() != pickup.Base)
                 return false;
         }
 

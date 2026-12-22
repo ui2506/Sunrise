@@ -61,8 +61,11 @@ public sealed class Config
     [Description("Prevents cheaters from ignoring tesla damage. Performance impact negligible.")]
     public bool ServersideTeslaDamage { get; set; } = true;
 
-    [Description("Checks that players are looking at the door, locker compartment, or elevator panel they interact with.")]
+    [Description("Checks that players are looking at the door button, locker compartment or elevator panel they use.")]
     public bool DoorInteractionValidation { get; set; } = true;
+
+    [Description("Requires a clear line of sight to the player being handcuffed.")]
+    public bool HandCuffValidation { get; set; } = true;
 
     [Description("Detects BigStep movement and corrects suspicious upward movement. Confirmed detections use the configured detection action.")]
     public bool AntiBigStep { get; set; } = true;

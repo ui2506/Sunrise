@@ -1,14 +1,10 @@
 using Interactables;
-using Interactables.Verification;
 using LabApi.Events.Arguments.PlayerEvents;
 using LabApi.Features.Enums;
 using LabApi.Features.Wrappers;
-using PlayerRoles;
 using PlayerRoles.FirstPersonControl;
-using PlayerRoles.PlayableScps.Scp953;
-using Sunrise.API.Backtracking;
 
-namespace Sunrise.Features.DoorInteractionValidation;
+namespace Sunrise.Features.InteractionValidation;
 
 internal class AntiDoorManipulatorModule : PluginModule
 {
@@ -17,8 +13,6 @@ internal class AntiDoorManipulatorModule : PluginModule
     static readonly AutoBenchmark DoorBenchmark = new("AntiDoorManipulatorModule.OnInteractingDoor");
     static readonly AutoBenchmark LockerBenchmark = new("AntiDoorManipulatorModule.OnInteractingLocker");
     static readonly AutoBenchmark ElevatorBenchmark = new("AntiDoorManipulatorModule.OnInteractingElevator");
-
-    const float MaxInteractionDistance = StandardDistanceVerification.DefaultMaxDistance * 1.4f;
 
     protected override void OnEnabled()
     {
@@ -87,51 +81,17 @@ internal class AntiDoorManipulatorModule : PluginModule
 
     static bool CanInteract(Player player, MonoBehaviour target, byte? colliderId = null)
     {
-        Ray ray = new(InteractionRaycast.GetCameraPosition(player), BacktrackHistory.Get(player).LatestForward);
-
         int mask = InteractionCoordinator.RaycastMask & ~(int)(Mask.PlayerObjects | Mask.PlayerHitbox);
 
-        bool isHitted = Physics.Raycast(ray, out RaycastHit hit, MaxInteractionDistance, mask);
-
-        InteractableCollider? collider = isHitted ? GetButton(hit) : null;
-
-        bool isAllowed = collider != null && collider.Target == target && (!colliderId.HasValue || collider.ColliderId == colliderId);
-
-        if (!isAllowed && InteractionRaycast.TryGetNearbyHit(player, ray, MaxInteractionDistance, mask, out RaycastHit nearby))
-        {
-            hit = nearby;
-            isHitted = true;
-            collider = GetButton(hit);
-            isAllowed = collider != null && collider.Target == target && (!colliderId.HasValue || collider.ColliderId == colliderId);
-
-            Debug.DrawPoint(hit.point, (isAllowed ? Colors.Green : Colors.Red) * 50, 5f);
-        }
-
-        if (Config.Instance.DebugPrimitives)
-        {
-            Vector3 end = isHitted ? hit.point : ray.GetPoint(MaxInteractionDistance);
-            Color color = (isAllowed ? Colors.Green : Colors.Red) * 50;
-
-            Debug.DrawLine(ray.origin, end, color, 5f);
-        }
-
-        if (isAllowed)
-            return true;
-
-        if (Config.Instance.Debug)
-        {
-            string actual = isHitted ? $"{hit.collider.name} at {hit.distance:F2} m, target {collider?.Target}, ID {collider?.ColliderId}" : $"no hit within {MaxInteractionDistance:F2} m";
-            Debug.Log($"Interaction blocked for {player.Nickname}. Expected {target}, ID {colliderId?.ToString() ?? "any"}. Ray hit: {actual}.");
-        }
-
-        return false;
+        return InteractionValidationModule.CanInteract(player, (target, colliderId), mask, MatchesButton);
     }
 
-    static InteractableCollider? GetButton(RaycastHit hit)
+    static bool MatchesButton(RaycastHit hit, (MonoBehaviour Target, byte? ColliderId) expected)
     {
         if (!hit.collider.TryGetComponent(out InteractableCollider button) && hit.collider.transform.parent is Transform parent)
             parent.TryGetComponent(out button);
 
-        return button;
+        return button != null && button.Target == expected.Target &&
+            (!expected.ColliderId.HasValue || button.ColliderId == expected.ColliderId);
     }
 }
