@@ -73,7 +73,7 @@ internal class AntiNoRecoilModule : PluginModule
                 Debug.Log($"[AntiNoRecoil] ShotWeapon {ev.Player.Nickname} ({ev.FirearmItem.Type}): starting burst. Same weapon: {burst.Weapon == ev.FirearmItem}, previous shot: {now - previous:F3}s ago.");
 
             burst.Weapon = ev.FirearmItem;
-            burst.WindowStart = now;
+            burst.StartWindow(now, history);
             burst.Intervals = 0;
             burst.SmoothMask = 0;
             burst.Tolerance = null;
@@ -83,7 +83,7 @@ internal class AntiNoRecoilModule : PluginModule
 
         if (now < burst.NextReport)
         {
-            burst.WindowStart = now;
+            burst.StartWindow(now, history);
 
             if (Config.Instance.Debug)
                 Debug.Log($"[AntiNoRecoil] ShotWeapon {ev.Player.Nickname}: report cooldown {burst.NextReport - now:F2}s.");
@@ -107,14 +107,14 @@ internal class AntiNoRecoilModule : PluginModule
         int samples = 0;
 
         string? rejection = window <= MaxInterval
-            ? CheckInterval(history, burst.WindowStart, now, out deviation, out samples, out gap)
+            ? CheckInterval(history, burst, now, out deviation, out samples, out gap)
             : "sample window expired";
 
         bool waiting = rejection == NeedMoreSamples && window < MaxInterval;
 
         if (!waiting)
         {
-            burst.WindowStart = now;
+            burst.StartWindow(now, history);
 
             if (rejection == null)
             {
@@ -166,23 +166,31 @@ internal class AntiNoRecoilModule : PluginModule
         return 0f;
     }
 
-    static string? CheckInterval(BacktrackHistory history, float shot, float now, out float peak, out int samples, out float gap)
+    static string? CheckInterval(BacktrackHistory history, Burst burst, float now, out float peak, out int samples, out float gap)
     {
         peak = 0f;
         samples = 0;
         gap = 0f;
         var entries = history.Entries;
-        int i = 0;
 
-        while (i < entries.Size && (entries[i].IsForecast || entries[i].Timestamp > shot))
+        // Time.time is shared by all updates in a frame, including those after the shot.
+        long postShot = history.RecordedCount - burst.WindowStartCount;
+        int i = 0;
+        for (; i < entries.Size; i++)
         {
-            i++;
+            if (entries[i].IsForecast)
+                continue;
+
+            if (postShot == 0)
+                break;
+
+            postShot--;
         }
 
         if (i == entries.Size)
             return "no real sample before shot";
 
-        gap = shot - entries[i].Timestamp;
+        gap = burst.WindowStart - entries[i].Timestamp;
 
         if (gap > MaxSampleGap)
             return "stale pre-shot sample";
@@ -218,7 +226,7 @@ internal class AntiNoRecoilModule : PluginModule
         {
             BacktrackEntry sample = entries[i];
 
-            if (sample.IsForecast || sample.Timestamp <= last)
+            if (sample.IsForecast || sample.Timestamp < last)
                 continue;
 
             gap = sample.Timestamp - last;
@@ -233,7 +241,9 @@ internal class AntiNoRecoilModule : PluginModule
 
             Vector3 predicted = forward + drift * (sample.Timestamp - start.Timestamp);
 
-            samples++;
+            // Keep every rotation for the peak, but count distinct timestamps only.
+            if (gap > 0f)
+                samples++;
 
             peak = Mathf.Max(peak, Vector3.Angle(predicted, actual));
             last = sample.Timestamp;
@@ -255,9 +265,16 @@ internal class AntiNoRecoilModule : PluginModule
         public FirearmItem? Weapon;
         public float LastShot;
         public float WindowStart;
+        public long WindowStartCount;
         public float NextReport;
         public float? Tolerance;
         public int Intervals;
         public int SmoothMask;
+
+        public void StartWindow(float now, BacktrackHistory history)
+        {
+            WindowStart = now;
+            WindowStartCount = history.RecordedCount;
+        }
     }
 }
