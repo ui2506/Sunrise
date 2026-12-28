@@ -27,6 +27,7 @@ internal static class RoomVisibilityConfig
         [RoomName.Hcz079] = [Vector3Int.left],
         [RoomName.HczMicroHID] = [Vector3Int.left, Vector3Int.right],
         [RoomName.Hcz939] = [Vector3Int.right, Vector3Int.back],
+        [RoomName.Hcz953] = [Vector3Int.right, Vector3Int.back],
 
         [RoomName.EzOfficeSmall] = [Vector3Int.forward, Vector3Int.back],
         [RoomName.EzIntercom] = [Vector3Int.left, Vector3Int.back],
