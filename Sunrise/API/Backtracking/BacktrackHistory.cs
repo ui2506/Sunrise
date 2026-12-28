@@ -16,9 +16,15 @@ public class BacktrackHistory(ReferenceHub hub)
 
     public readonly CircularBuffer<BacktrackEntry> Entries = new(System.Math.Max(2, (int)(Config.Instance.AccountedLatencySeconds * 60)));
 
+    internal long RecordedCount { get; private set; }
+
     public Vector3 LatestForward => Entries.IsEmpty ? hub.PlayerCameraReference.forward : Entries.Front().Rotation * Vector3.forward;
 
-    public void RecordEntry(Vector3 position, Quaternion rotation) => Entries.PushFront(new(position, rotation));
+    public void RecordEntry(Vector3 position, Quaternion rotation)
+    {
+        Entries.PushFront(new(position, rotation));
+        RecordedCount++;
+    }
 
     /// <summary>
     ///     When players move quickly, their position history may not contain the latest data because of latency.
