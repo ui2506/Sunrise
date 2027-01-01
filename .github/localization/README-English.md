@@ -53,6 +53,9 @@ It yields almost perfect results, though it adds extra CPU work when many player
 If needed, you can disable it separately in the configuration file.
 It is recommended to use the `Benchmark` option in the config (which logs periodic stats and an average round summary on round restart) to measure performance on your server.
 
+On custom maps, use the `Glass` layer (14) instead of `Default` (0) for the colliders of transparent or invisible primitives, including tinted windows.
+Sunrise's visibility raycasts ignore colliders on `Glass` but treat those on `Default` as obstacles regardless of the material's opacity.
+
 ### Spectator Anti-Wallhack
 
 The `SpectatorAntiWallhack` option restricts what spectators can see: spectators only receive player visibility that is currently visible to the living player they are watching (with a small ~0.3s delay when appearing).
@@ -82,8 +85,10 @@ The `AntiBigStep` module monitors client movement packets for sudden upward disp
 
 When the module detects suspicious upward movement, it checks the new position against known unreachable spots (`BannedPositions`). These include Light Containment Zone corridor ceilings (above 3.2m) and mapped spots in `HczMicroHID`, `HczTestroom`, `HczWarhead`, and `HCZ_Intersection_Junk`.
 
-- **Confirmed (`BigStep`):** If the new position falls inside a banned spot, the action configured in `AntiBigStepDetectConfig` is applied immediately.
-- **Unconfirmed (`Possible BigStep`):** The player is rubberbanded back to the server position and logged as a warning (which counts toward `MaxWarnCount`).
+- **BigStep** triggers at most once every 10 seconds per player if the new position is in a restricted area.
+- **Possible BigStep** triggers at most once per second per player elsewhere.
+
+Sunrise restores the player's server position in both cases, even during the cooldown.
 
 If you notice other common BigStep spots that should be covered, feel free to open an issue on [GitHub Issues](https://github.com/ui2506/Sunrise/issues).
 
@@ -117,12 +122,26 @@ Both settings are enabled by default and can be changed independently.
 
 Sunrise casts a ray from the player's camera along their latest recorded look direction. To account for high ping or low server TPS, Sunrise can check a nearby point. A second ray must reach the same collider without hitting an obstacle first.
 
-## 🚨 Detections, Warnings & Reporting
+## 🚨 Karma and detection reports
 
-Detections (`AntiBigStep`, `AntiNoRecoil`, `FastPickup`) share a unified configuration system (`DetectionConfig`):
-- **Actions:** `None`, `Kill`, `Kick`, or `Ban` (with configurable `DetectBanDuration`).
-- **Warning threshold:** Non-ban detections (`None`, `Kick`, `Kill`) count as warnings; reaching `MaxWarnCount` warnings across detections within `MaxWarnCountWindow` seconds automatically escalates to a ban (set `MaxWarnCount` to `0` to disable).
-- **Notifications:** Supports local in-game staff chat reports (`DetectReport`) and Discord webhooks (`DetectWebhook`).
+Sunrise tracks karma by user ID. Each detection that contributes to karma adds `karma_points` for `karma_duration` seconds. Points expire independently and survive reconnects within the same round.
+
+| Detection | Configuration block | Default points | Default duration | Default immediate action |
+| --- | --- | ---: | ---: | --- |
+| Possible BigStep | `possible_anti_big_step_detect_config` | 10 | 60 s | None |
+| FastPickup | `fast_pickup_detect_config` | 20 | 60 s | None |
+| NoRecoil | `anti_no_recoil_detect_config` | 0 | 0 s | Ban |
+| BigStep | `anti_big_step_detect_config` | 0 | 0 s | Ban |
+
+Setting either the points or duration to `0` disables scoring for that detection only. Reports and immediate actions still work. A `detect_action` of `Ban` always skips scoring.
+
+Each time a player gains points and the new total is at least `max_karma_count` (default 100), Sunrise applies `karma_action` (`Ban` by default, `Kick` or `Kill`). A karma ban uses `detect_ban_duration` from the triggering detection.
+
+Set `max_karma_count` to `0` or `karma_action` to `None` to disable karma. Immediate actions still apply.
+
+Configure staff reports and Discord notifications per detection with `detect_report` and `detect_webhook`.
+
+When upgrading from the warning system, check `detect_action`, `karma_points` and `karma_duration` in each existing block. LabAPI preserves saved values. Missing karma fields in an existing block default to 10 points and 60 seconds.
 
 ## 🩹 Common Exploit Patches
 
@@ -133,18 +152,18 @@ Detections (`AntiBigStep`, `AntiNoRecoil`, `FastPickup`) share a unified configu
 
 # 🛠️ Installation
 
-1. Download `Sunrise.dll` and `0Harmony.dll` from the [latest Sunrise release](https://github.com/ui2506/Sunrise/releases/latest).
+1. Download `Sunrise.dll` and `0Harmony.dll` from a [Sunrise release for SCP:SL 15.0](https://github.com/ui2506/Sunrise/releases).
 2. Place `Sunrise.dll` in `LabAPI/plugins/<port>/` and `0Harmony.dll` in `LabAPI/dependencies/<port>/`. Replace `<port>` with your server's port.
 3. Start the server. LabAPI generates the configuration file the first time Sunrise loads.
 
-Sunrise requires LabAPI 1.1.7 and Harmony 2.4.2. LabAPI ships with the dedicated server. [LabAPI installation guide](https://github.com/northwood-studios/LabAPI/wiki/Installing-Plugins)
+This branch targets LabAPI 2.0.0-beta.2 and Harmony 2.4.3. LabAPI ships with the dedicated server. [LabAPI installation guide](https://github.com/northwood-studios/LabAPI/wiki/Installing-Plugins)
 
 ## Plugin configuration
 
 All anti-cheat features are enabled by default.
 
 1. Open `LabAPI/configs/<port>/Sunrise/config.yml`.
-2. For each detection you want to configure, set `detect_webhook` to send notifications to Discord and `detect_action` to choose what happens when the detection triggers.
+2. Set `max_karma_count` and `karma_action` for the shared threshold. Configure `detect_action` separately for each detection.
 3. Save the configuration and restart the server.
 
 ## If server TPS drops

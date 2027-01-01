@@ -23,7 +23,7 @@ Created to prevent common exploits and add server authority where the base game 
 - Handcuffing players through walls (`HandCuffValidation`)
 - SCP-3114 item use & handcuffed inventory exploits
 
-**Detected (with configurable warnings, actions, staff reports & Discord webhooks):**
+**Detections with configurable karma, actions, staff reports & Discord webhooks**
 - BigStep (`AntiBigStep`)
 - NoRecoil (`AntiNoRecoil`)
 - FastPickup (`PickupValidation`)
