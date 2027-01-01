@@ -2,7 +2,6 @@ using LabApi.Events.Arguments.PlayerEvents;
 using LabApi.Features.Wrappers;
 using Sunrise.Features.Versioning;
 using System;
-using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
@@ -14,52 +13,34 @@ internal class DetectionHandler : PluginModule
     public override string Name { get; } = "DetectionHandler";
     public override bool ShowName { get; } = false;
 
-    static readonly Dictionary<Player, List<float>> ReportCount = [];
     static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(10) };
 
-    protected override void OnEnabled()
+    protected override void OnReset()
     {
-        Handlers.PlayerEvents.Left += OnLeft;
+        Karma.Clear();
 
-        base.OnEnabled();
+        base.OnReset();
     }
-
-    protected override void OnDisabled()
-    {
-        Handlers.PlayerEvents.Left -= OnLeft;
-
-        base.OnDisabled();
-    }
-
-    protected override void OnReset() => ReportCount.Clear();
-
-    static void OnLeft(PlayerLeftEventArgs ev) => ReportCount.Remove(ev.Player);
-
-    internal static bool CanReport(Player player) => !ReportCount.TryGetValue(player, out List<float> reports) || reports.Count == 0 || Time.time >= reports[reports.Count - 1] + 10;
 
     internal static void Handle(Player player, string detection, string details, ActionType action, DetectionConfig config)
     {
-        if (!ReportCount.TryGetValue(player, out List<float> reports))
-            ReportCount[player] = reports = [];
-
         string reason = $"[Sunrise] {detection} detected!";
 
-        if (action != ActionType.Ban && Config.Instance.MaxWarnCount > 0)
+        if (action != ActionType.Ban && Config.Instance.MaxKarmaCount > 0 && Config.Instance.KarmaAction != ActionType.None)
         {
-            reports.Add(Time.time);
-
-            if (reports.Count(time => Time.time - time < Config.Instance.MaxWarnCountWindow) >= Config.Instance.MaxWarnCount)
+            if (config.KarmaDuration > 0 && config.KarmaPoints > 0)
             {
-                action = ActionType.Ban;
-                details += $"\nBan triggered by the warning threshold: at least {Config.Instance.MaxWarnCount} warnings in the last {Config.Instance.MaxWarnCountWindow} seconds.";
-            }
+                int points = Karma.Add(player.UserId, config.KarmaPoints, config.KarmaDuration);
 
-            Report(player, detection, details, action, config);
+                if (points >= Config.Instance.MaxKarmaCount)
+                {
+                    action = Config.Instance.KarmaAction;
+                    details += $"\n{action} triggered by the karma threshold: at least {points} karma points.";
+                }
+            }
         }
-        else if (CanReport(player))
-        {
-            Report(player, detection, details, action, config);
-        }
+
+        Report(player, detection, details, action, config);
 
         switch (action)
         {
