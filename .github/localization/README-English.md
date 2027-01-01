@@ -53,6 +53,9 @@ It yields almost perfect results, though it adds extra CPU work when many player
 If needed, you can disable it separately in the configuration file.
 It is recommended to use the `Benchmark` option in the config (which logs periodic stats and an average round summary on round restart) to measure performance on your server.
 
+On custom maps, use the `Glass` layer (14) instead of `Default` (0) for the colliders of transparent or invisible primitives, including tinted windows.
+Sunrise's visibility raycasts ignore colliders on `Glass` but treat those on `Default` as obstacles regardless of the material's opacity.
+
 ### Spectator Anti-Wallhack
 
 The `SpectatorAntiWallhack` option restricts what spectators can see: spectators only receive player visibility that is currently visible to the living player they are watching (with a small ~0.3s delay when appearing).
