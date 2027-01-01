@@ -3,7 +3,6 @@ using LabApi.Features.Wrappers;
 using Mirror.LiteNetLib4Mirror;
 using PlayerRoles.FirstPersonControl;
 using PlayerRoles.FirstPersonControl.NetworkMessages;
-using Sunrise.API.Detections;
 
 namespace Sunrise.Features.AntiBigStep;
 
@@ -111,35 +110,34 @@ internal class AntiBigStepModule : PluginModule
         }
 
         Player player = Player.Get(hub);
-
-        Room.TryGetRoomAtPosition(oldPosition, out Room? oldPosRoom);
-        Room.TryGetRoomAtPosition(newPosition, out Room? newPosRoom);
-
-        string details = string.Empty;
-
-        bool confirmed = BannedPositions.Check(newPosRoom, newPosition);
-        bool warn = !confirmed && now >= data.NextWarning;
-
-        if (warn || DetectionHandler.CanReport(player))
-        {
-            details = $"Old position: {oldPosition} Room: {oldPosRoom?.Name ?? MapGeneration.RoomName.Unnamed} {oldPosRoom?.Transform.InverseTransformPoint(oldPosition) ?? Vector3.zero}\nNew position: {newPosition} Room: {newPosRoom?.Name ?? MapGeneration.RoomName.Unnamed} {newPosRoom?.Transform.InverseTransformPoint(newPosition) ?? Vector3.zero}\nrise: {rise:F2}, interval: {elapsed:F3}s, server difference: {serverDifference:F2}, step offset: {module.CharController.stepOffset:F3}, ping {LiteNetLib4MirrorServer.GetPing(player.Connection.connectionId) * 2}.";
-
-            Config.Instance.AntiBigStepDetectConfig.Handle(player, confirmed ? "BigStep" : "Possible BigStep", details, confirmed ? Config.Instance.AntiBigStepDetectConfig.DetectAction : ActionType.None);
-        }
-
-        if (confirmed)
-            return true;
-
         player.Position = oldPosition;
 
         data.Position = oldPosition;
         data.HasPosition = true;
         data.IgnoreUntil = 0f;
 
-        if (warn)
+        Room.TryGetRoomAtPosition(newPosition, out Room? newPosRoom);
+
+        bool confirmed = BannedPositions.Check(newPosRoom, newPosition);
+
+        float nextDetection = confirmed ? data.NextBigStep : data.NextPossibleBigStep;
+
+        if (now < nextDetection)
+            return false;
+
+        Room.TryGetRoomAtPosition(oldPosition, out Room? oldPosRoom);
+
+        string details = $"Old position: {oldPosition} Room: {oldPosRoom?.Name ?? MapGeneration.RoomName.Unnamed} {oldPosRoom?.Transform.InverseTransformPoint(oldPosition) ?? Vector3.zero}\nNew position: {newPosition} Room: {newPosRoom?.Name ?? MapGeneration.RoomName.Unnamed} {newPosRoom?.Transform.InverseTransformPoint(newPosition) ?? Vector3.zero}\nrise: {rise:F2}, interval: {elapsed:F3}s, server difference: {serverDifference:F2}, step offset: {module.CharController.stepOffset:F3}, ping {LiteNetLib4MirrorServer.GetPing(player.Connection.connectionId) * 2}.";
+
+        if (confirmed)
         {
-            data.NextWarning = now + 1f;
-            Log.Warn($"[AntiBigStep] Possible BigStep detected: Player {player.Nickname} ({player.UserId})\n{details}");
+            data.NextBigStep = now + 10f;
+            Config.Instance.AntiBigStepDetectConfig.Handle(player, "BigStep", details);
+        }
+        else
+        {
+            data.NextPossibleBigStep = now + 1f;
+            Config.Instance.PossibleAntiBigStepDetectConfig.Handle(player, "Possible BigStep", details);
         }
 
         return false;
@@ -157,6 +155,7 @@ internal class AntiBigStepModule : PluginModule
         public byte Waypoint;
         public bool HasPosition;
         public float IgnoreUntil;
-        public float NextWarning;
+        public float NextBigStep;
+        public float NextPossibleBigStep;
     }
 }

@@ -81,8 +81,10 @@ The `PickupValidation` module validates pickups in two ways:
 The `AntiBigStep` module monitors client movement packets for sudden upward displacement that exceeds legitimate jump/movement velocity (while ignoring elevators, noclip, recent role spawns, and server position overrides).
 
 When suspicious upward movement is detected, it is checked against known unreachable spots (`BannedPositions`), including Light Containment Zone corridor ceilings (above 3.2m) and mapped spots in `Outside`, `HczMicroHID`, `HczTestroom`, `HczWarhead`, and `HCZ_Intersection_Junk`:
-- **Confirmed (`BigStep`):** If the new position falls inside a banned spot, the action configured in `AntiBigStepDetectConfig` is applied immediately.
-- **Unconfirmed (`Possible BigStep`):** The player is rubberbanded back to the server position and logged as a warning (which counts toward `MaxWarnCount`).
+- **Confirmed (`BigStep`)** adds karma at most once every 10 seconds.
+- **Unconfirmed (`Possible BigStep`)** adds karma at most once per second.
+
+Sunrise restores the player's server position in both cases, even during the cooldown.
 
 If you notice other common BigStep spots that should be covered, feel free to open an issue on [GitHub Issues](https://github.com/ui2506/Sunrise/issues).
 
@@ -112,12 +114,26 @@ If a player did not report the damage, the server forces Tesla damage to be appl
 By default, the server only performs basic distance/line-of-sight verification for interactions.
 `DoorInteractionValidation` casts a ray from the player's camera along their latest recorded look direction (with a latency- and TPS-compensated fallback) to verify they are actually looking at the door button, locker compartment, or elevator panel they interact with.
 
-## 🚨 Detections, Warnings & Reporting
+## 🚨 Karma and detection reports
 
-Detections (`AntiBigStep`, `AntiNoRecoil`, `FastPickup`) share a unified configuration system (`DetectionConfig`):
-- **Actions:** `None`, `Kill`, `Kick`, or `Ban` (with configurable `DetectBanDuration`).
-- **Warning threshold:** Non-ban detections (`None`, `Kick`, `Kill`) count as warnings; reaching `MaxWarnCount` warnings across detections within `MaxWarnCountWindow` seconds automatically escalates to a ban (set `MaxWarnCount` to `0` to disable).
-- **Notifications:** Supports local in-game staff chat reports (`DetectReport`) and Discord webhooks (`DetectWebhook`).
+Sunrise tracks karma by user ID. Each detection adds `karma_points` for `karma_duration` seconds. Each award expires independently. Reconnecting preserves active points within the same round.
+
+| Detection | Configuration block | Default points | Default duration | Default immediate action |
+| --- | --- | ---: | ---: | --- |
+| Possible BigStep | `anti_big_step_detect_config` | 5 | 60 s | None |
+| FastPickup | `fast_pickup_detect_config` | 10 | 60 s | None |
+| NoRecoil | `anti_no_recoil_detect_config` | 40 | 60 s | Ban |
+| BigStep | `anti_big_step_detect_config` | 60 | 60 s | None |
+
+Use `possible_karma_points` and `possible_karma_duration` for unconfirmed BigStep detections. Setting either the points or duration to `0` disables scoring for that detection only. Reports and immediate actions still work.
+
+When the score reaches or crosses `max_karma` (default 100), Sunrise applies `karma_action` once. The default is `Ban`. You can also choose `Kick`, `Kill` or `None`. The score must fall below the threshold before it can trigger the action again.
+
+Set `max_karma` to `0` to disable karma. Immediate actions still apply. A direct ban always takes priority. A karma ban uses the ban duration of the detection that triggered it.
+
+Staff reports and Discord notifications include the points added and the current total. Configure them per detection with `detect_report` and `detect_webhook`.
+
+When upgrading from the warning system, set `detect_action` to `None` under `anti_big_step_detect_config` if you want the new default. An existing `Ban` setting still bans immediately.
 
 ## 🩹 Common Exploit Patches
 
@@ -139,7 +155,7 @@ Sunrise requires LabAPI 1.1.7 and Harmony 2.4.2. LabAPI ships with the dedicated
 All anti-cheat features are enabled by default.
 
 1. Open `LabAPI/configs/<port>/Sunrise/config.yml`.
-2. For each detection you want to configure, set `detect_webhook` to send notifications to Discord and `detect_action` to choose what happens when the detection triggers.
+2. Set `max_karma` and `karma_action` for the shared threshold. Configure `detect_action` separately for each detection.
 3. Save the configuration and restart the server.
 
 ## If server TPS drops

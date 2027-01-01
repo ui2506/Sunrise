@@ -52,7 +52,9 @@ public sealed class Config
         DetectAction = ActionType.None,
         DetectBanDuration = 1577000000,
         DetectReport = false,
-        DetectWebhook = ""
+        DetectWebhook = "",
+        KarmaPoints = 20,
+        KarmaDuration = 60,
     };
 
     [Description("Prevents silent-aim and spinbots. Actually improves performance.")]
@@ -64,15 +66,29 @@ public sealed class Config
     [Description("Checks that players are looking at the door, locker compartment, or elevator panel they interact with.")]
     public bool DoorInteractionValidation { get; set; } = true;
 
-    [Description("Detects BigStep movement and corrects suspicious upward movement. Confirmed detections use the configured detection action.")]
+    [Description("Detects suspicious upward movement and returns the player to their last server position, even during the detection cooldown.")]
     public bool AntiBigStep { get; set; } = true;
 
+    [Description("Settings for confirmed BigStep detections in restricted areas. Limited to one detection per player every 10 seconds.")]
     public DetectionConfig AntiBigStepDetectConfig { get; set; } = new DetectionConfig
     {
         DetectAction = ActionType.Ban,
         DetectBanDuration = 1577000000,
         DetectReport = true,
-        DetectWebhook = ""
+        DetectWebhook = "",
+        KarmaPoints = 0,
+        KarmaDuration = 0,
+    };
+
+    [Description("Settings for possible BigStep detections outside restricted areas. Limited to one detection per player per second.")]
+    public DetectionConfig PossibleAntiBigStepDetectConfig { get; set; } = new DetectionConfig
+    {
+        DetectAction = ActionType.None,
+        DetectBanDuration = 1577000000,
+        DetectReport = true,
+        DetectWebhook = "",
+        KarmaPoints = 10,
+        KarmaDuration = 60,
     };
 
     [Description("Detects sustained bursts with unusually little recoil after accounting for aim movement. Detections use the configured NoRecoil action.")]
@@ -82,15 +98,17 @@ public sealed class Config
         DetectAction = ActionType.Ban,
         DetectBanDuration = 1577000000,
         DetectReport = true,
-        DetectWebhook = ""
+        DetectWebhook = "",
+        KarmaPoints = 0,
+        KarmaDuration = 0
     };
 
-    [Description("Ban a player when their warnings across all detections reach this threshold within the warning window. " +
-        "Detections with an initial action of None, Kick, or Kill count as warnings. Set to 0 to disable warning-based bans.")]
-    public int MaxWarnCount { get; set; } = 3;
+    [Description("Minimum number of active karma points a player needs to trigger karma_action. Points from all detection types count toward this total. Set to 0 to disable karma.")]
+    public int MaxKarmaCount { get; set; } = 100;
 
-    [Description("How far back to count a player's warnings, in seconds.")]
-    public int MaxWarnCountWindow { get; set; } = 20;
+    [Description("Applies Kick, Kill or Ban each time a player gains points and the new total is at least max_karma_count. " +
+        "Ban uses detect_ban_duration from the triggering detection. Set to None to disable karma.")]
+    public ActionType KarmaAction { get; set; } = ActionType.Ban;
 
     #region Singleton
 
